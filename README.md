@@ -1,0 +1,12 @@
+# packaging
+
+Installeurs MSI, PKG, DEB, RPM, image Docker et chart Helm.
+
+Fait partie d'[Undenia](https://undenia.com), l'enregistreur de vol des agents IA : il capture ce que l'agent fait réellement, pas ce qu'il raconte, et en fait une preuve infalsifiable.
+
+- Langage : WiX, scripts, Helm
+- Visibilité : Dépôt **public** à l'ouverture du projet (privé pendant la phase de prototype).
+
+## Licence
+
+Ce dépôt est publié sous licence Apache 2.0 (voir [LICENSE](LICENSE)).
