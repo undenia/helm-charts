@@ -1,12 +1,23 @@
-# packaging
+# Undenia Helm charts
 
-Installeurs MSI, PKG, DEB, RPM, image Docker et chart Helm.
+Kubernetes charts for [Undenia](https://github.com/undenia/undenia).
 
-Fait partie d'[Undenia](https://undenia.com), l'enregistreur de vol des agents IA : il capture ce que l'agent fait réellement, pas ce qu'il raconte, et en fait une preuve infalsifiable.
+```bash
+helm repo add undenia https://undenia.github.io/helm-charts
+helm install undenia undenia/sensor -n undenia-system --create-namespace
+```
 
-- Langage : WiX, scripts, Helm
-- Visibilité : Dépôt **public** à l'ouverture du projet (privé pendant la phase de prototype).
+| Chart | Deploys |
+| --- | --- |
+| [`sensor`](charts/sensor/) | The eBPF sensor as a DaemonSet, one per node |
+| [`gateway`](charts/gateway/) | The LLM and MCP gateway as a Deployment |
 
-## Licence
+> Status: skeleton. The charts are not usable yet.
 
-Ce dépôt est publié sous licence Apache 2.0 (voir [LICENSE](LICENSE)).
+## Contributing
+
+Bump the chart `version` in `Chart.yaml` with every change. Sign off every commit (DCO), as described in the [main contributing guide](https://github.com/undenia/undenia/blob/main/CONTRIBUTING.md).
+
+## License
+
+Apache License 2.0.
