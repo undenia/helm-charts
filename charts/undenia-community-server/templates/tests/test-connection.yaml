@@ -20,9 +20,11 @@ spec:
     seccompProfile:
       type: RuntimeDefault
   containers:
-    - name: wget
+    # The server speaks only TLS (with a generated certificate by default):
+    # check that the HTTPS port accepts connections.
+    - name: connect
       image: docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
-      command: ["wget", "-q", "-O", "-", "-T", "10", "http://{{ include "undenia-community-server.fullname" . }}:{{ .Values.dashboard.port }}/healthz"]
+      command: ["nc", "-z", "-w", "10", "{{ include "undenia-community-server.fullname" . }}", "{{ .Values.http.port }}"]
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

@@ -5,8 +5,9 @@
   "additionalProperties": false,
   "required": [
     "image",
-    "ingest",
-    "dashboard",
+    "http",
+    "grpc",
+    "tls",
     "resources",
     "podSecurityContext"
   ],
@@ -262,70 +263,101 @@
     },
     "logLevel": {
       "type": "string",
-      "enum": [
-        "error",
-        "warn",
-        "info",
-        "debug"
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9_:=,.-]+$",
+      "description": "error, warn, info, debug, or a tracing filter"
+    },
+    "http": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "port"
       ]
     },
-    "ingest": {
+    "grpc": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
         "port": {
           "type": "integer",
           "minimum": 1,
           "maximum": 65535
         },
-        "tls": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "existingSecret": {
-              "type": "string",
-              "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-              "maxLength": 253
-            },
-            "clientCASecret": {
-              "type": "string",
-              "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-              "maxLength": 253
-            }
-          }
-        },
-        "enrollment": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "existingSecret": {
-              "type": "string",
-              "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-              "maxLength": 253
-            }
-          }
+        "clientAuth": {
+          "type": "string",
+          "enum": [
+            "required",
+            "optional",
+            "off"
+          ]
         }
-      }
+      },
+      "required": [
+        "port",
+        "clientAuth"
+      ]
     },
-    "dashboard": {
+    "tls": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "port": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "files"
+          ],
+          "description": "\"off\" is not offered: the server listens on the pod IP"
+        },
+        "extraHostnames": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[A-Za-z0-9.:*-]+$"
+          },
+          "uniqueItems": true
+        },
+        "existingSecret": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enrollmentTokenMinutes": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 65535
+          "maximum": 10080
         },
-        "auth": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "existingSecret": {
-              "type": "string",
-              "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-              "maxLength": 253
-            }
-          }
+        "sessionIdleMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        "maxFailedLogins": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         }
       }
     },
@@ -333,22 +365,23 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "opentimestamps": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "calendars": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^https://"
-              },
-              "uniqueItems": true
-            }
-          }
+        "enabled": {
+          "type": "boolean"
+        },
+        "intervalMinutes": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 10080
+        },
+        "calendars": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https://[^\\s\"]+$"
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 16
         }
       }
     },
@@ -360,6 +393,62 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 36500
+        }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMapName": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "array",
+                "maxItems": 256,
+                "items": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "alerts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sensorSilenceMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      }
+    },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeoutMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10080
         }
       }
     },
@@ -473,42 +562,6 @@
             "type": "object"
           },
           "minItems": 1
-        },
-        "metricsNamespaceSelector": {
-          "type": "object"
-        }
-      }
-    },
-    "metrics": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "port": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 65535
-        },
-        "serviceMonitor": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "interval": {
-              "type": "string",
-              "pattern": "^[0-9]+(s|m)$"
-            },
-            "labels": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            }
-          }
         }
       }
     }

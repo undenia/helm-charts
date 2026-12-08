@@ -62,9 +62,14 @@ expect_failure undenia-gateway --set ingest.clientCertSecret=
 expect_failure undenia-gateway --set tls.existingSecret=
 expect_failure undenia-gateway --set agentAuth.jwksUrl=http://insecure.example
 expect_failure undenia-gateway --set providers={}
-expect_failure undenia-community-server --set ingest.tls.clientCASecret=
-expect_failure undenia-community-server --set dashboard.auth.existingSecret=
+expect_failure undenia-community-server --set tls.mode=files
+expect_failure undenia-community-server --set tls.mode=off
+expect_failure undenia-community-server --set grpc.clientAuth=maybe
 expect_failure undenia-community-server --set ingress.enabled=true --set ingress.host=x.example
-expect_failure undenia-community-server --set anchoring.opentimestamps.calendars={http://insecure.example}
+expect_failure undenia-community-server --set anchoring.calendars={http://insecure.example}
+expect_failure undenia-community-server --set anchoring.intervalMinutes=1
+expect_failure undenia-community-server --set 'logLevel=info"\ninjected = 1'
+expect_failure undenia-community-server --set dashboard.auth.existingSecret=x
+expect_failure undenia-community-server --set metrics.enabled=true
 
 exit "${fail}"

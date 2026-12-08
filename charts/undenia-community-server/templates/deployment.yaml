@@ -41,7 +41,8 @@ spec:
         - name: server
           image: {{ include "undenia-community-server.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["serve", "--config", "/etc/undenia/server.yaml"]
+          # The image entrypoint is undenia-server --config /etc/undenia/config.toml.
+          args: ["serve"]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -49,15 +50,12 @@ spec:
             capabilities:
               drop: [ALL]
           ports:
-            - name: ingest
-              containerPort: {{ .Values.ingest.port }}
+            - name: https
+              containerPort: {{ .Values.http.port }}
               protocol: TCP
-            - name: http
-              containerPort: {{ .Values.dashboard.port }}
-              protocol: TCP
-            {{- if .Values.metrics.enabled }}
-            - name: metrics
-              containerPort: {{ .Values.metrics.port }}
+            {{- if .Values.grpc.enabled }}
+            - name: grpc
+              containerPort: {{ .Values.grpc.port }}
               protocol: TCP
             {{- end }}
           {{- with .Values.extraEnv }}
@@ -67,42 +65,41 @@ spec:
           startupProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: https
+              scheme: HTTPS
             periodSeconds: 2
             failureThreshold: 60
           livenessProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: https
+              scheme: HTTPS
             periodSeconds: 15
             timeoutSeconds: 5
           readinessProbe:
             httpGet:
               path: /readyz
-              port: http
+              port: https
+              scheme: HTTPS
             periodSeconds: 5
             timeoutSeconds: 5
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: config
-              mountPath: /etc/undenia/server.yaml
-              subPath: server.yaml
+              mountPath: /etc/undenia/config.toml
+              subPath: config.toml
               readOnly: true
             - name: data
               mountPath: /var/lib/undenia
+            {{- if eq .Values.tls.mode "files" }}
             - name: tls
               mountPath: /etc/undenia/tls
               readOnly: true
-            - name: client-ca
-              mountPath: /etc/undenia/client-ca
-              readOnly: true
-            - name: dashboard-auth
-              mountPath: /etc/undenia/dashboard
-              readOnly: true
-            {{- if .Values.ingest.enrollment.existingSecret }}
-            - name: enrollment
-              mountPath: /etc/undenia/enrollment
+            {{- end }}
+            {{- if .Values.rules.configMapName }}
+            - name: rules
+              mountPath: /etc/undenia/rules
               readOnly: true
             {{- end }}
             - name: tmp
@@ -118,31 +115,21 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        {{- if eq .Values.tls.mode "files" }}
         - name: tls
           secret:
-            secretName: {{ required "ingest.tls.existingSecret is required" .Values.ingest.tls.existingSecret }}
-            defaultMode: 0400
-        - name: client-ca
-          secret:
-            secretName: {{ required "ingest.tls.clientCASecret is required" .Values.ingest.tls.clientCASecret }}
-            items:
-              - key: ca.crt
-                path: ca.crt
-        - name: dashboard-auth
-          secret:
-            secretName: {{ required "dashboard.auth.existingSecret is required" .Values.dashboard.auth.existingSecret }}
+            secretName: {{ required "tls.existingSecret is required with tls.mode=files" .Values.tls.existingSecret }}
             defaultMode: 0400
             items:
-              - key: password-hash
-                path: password-hash
-        {{- if .Values.ingest.enrollment.existingSecret }}
-        - name: enrollment
-          secret:
-            secretName: {{ .Values.ingest.enrollment.existingSecret }}
-            defaultMode: 0400
-            items:
-              - key: token
-                path: token
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        {{- end }}
+        {{- if .Values.rules.configMapName }}
+        - name: rules
+          configMap:
+            name: {{ .Values.rules.configMapName }}
         {{- end }}
         - name: tmp
           emptyDir:

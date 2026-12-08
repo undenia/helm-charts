@@ -13,14 +13,17 @@ spec:
       {{- include "undenia-community-server.selectorLabels" . | nindent 6 }}
   policyTypes: [Ingress, Egress]
   ingress:
-    # Ingestion: sensors authenticate with mTLS.
+    {{- if .Values.grpc.enabled }}
+    # gRPC ingestion: sensors authenticate with their client certificate.
     - ports:
         - protocol: TCP
-          port: {{ .Values.ingest.port }}
+          port: {{ .Values.grpc.port }}
       {{- with .Values.networkPolicy.ingestPeers }}
       from:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+    {{- end }}
+    # Web interface, REST API, enrolment and HTTP ingestion.
     - from:
         {{- toYaml .Values.networkPolicy.dashboardPeers | nindent 8 }}
         # helm test pod
@@ -30,20 +33,12 @@ spec:
               app.kubernetes.io/component: test
       ports:
         - protocol: TCP
-          port: {{ .Values.dashboard.port }}
-    {{- if .Values.metrics.enabled }}
-    - from:
-        - namespaceSelector:
-            {{- toYaml .Values.networkPolicy.metricsNamespaceSelector | nindent 12 }}
-      ports:
-        - protocol: TCP
-          port: {{ .Values.metrics.port }}
-    {{- end }}
+          port: {{ .Values.http.port }}
   egress:
     - ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
-    {{- if .Values.anchoring.opentimestamps.enabled }}
+    {{- if .Values.anchoring.enabled }}
     # OpenTimestamps calendars (HTTPS only).
     - ports:
         - protocol: TCP
