@@ -41,6 +41,15 @@ expect_failure() {
 }
 expect_failure undenia-sensor --set ingest.endpoint=
 expect_failure undenia-sensor --set ingest.endpoint=no-port
+expect_failure undenia-sensor --set ingest.caBundle.configMapName=
+expect_failure undenia-sensor --set upload.mode=bogus
+expect_failure undenia-sensor --set ingest.clientCertificate.enabled=false
+expect_failure undenia-sensor --set ingest.clientCertificate.certFile=../../etc/shadow
+expect_failure undenia-sensor --set buffer.maxSizeMiB=16
+expect_failure undenia-sensor --set sdk.enabled=true --set sdk.hostPath=/run
+expect_failure undenia-sensor --set capture.extraProtectedPaths={relative/path}
+expect_failure undenia-sensor --set 'agents.rules[0].name=no-id'
+expect_failure undenia-sensor --set ingest.enrollment.existingSecret=x
 expect_failure undenia-sensor --set seccompProfile.type=Unconfined
 expect_failure undenia-sensor --set stateHostPath=/
 expect_failure undenia-sensor --set stateHostPath=/etc

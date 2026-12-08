@@ -22,59 +22,96 @@ nameOverride: ""
 # -- Override the full release name
 fullnameOverride: ""
 
+upload:
+  # -- Where events go: `platform` (Undenia platform, mutual TLS), `community`
+  # (self-hosted community server), `file` (JSON Lines export files on the
+  # node, under stateHostPath/export) or `none` (local buffer only).
+  # Rendered as `[upload] mode`.
+  mode: platform
+  # -- Maximum events per batch (`[upload] batch_max_events`, 1 to 10000)
+  batchMaxEvents: 500
+
 ingest:
-  # -- (required) Ingestion endpoint as host:port: the hosted platform
-  # (ingest.undenia.com:443) or your community server.
+  # -- (required for platform and community) Ingestion endpoint as host:port:
+  # the hosted platform or your community server's gRPC port. Rendered as
+  # `[upload] endpoint = "https://host:port"`.
   endpoint: ""
   # -- TLS server name to verify, if it differs from the endpoint host
+  # (`[upload] server_name`)
   serverName: ""
-  # -- Extra CA bundle to verify the ingestion server (for a community server
-  # with a private CA). Empty uses the system roots shipped in the image.
+  # -- (required for platform and community) CA bundle that signs the
+  # ingestion server certificate. The sensor verifies the server against this
+  # CA only, never against system roots (`[upload] ca_file`).
   caBundle:
     configMapName: ""
     key: ca.crt
-  enrollment:
-    # -- Name of an existing Secret holding the one-time enrollment token.
-    # The token is only used to obtain the sensor's mTLS client certificate;
-    # the private key is generated on the node and never leaves it.
-    existingSecret: ""
-    # -- Key of the token in that Secret
-    secretKey: token
+  clientCertificate:
+    # -- Present a client certificate (mutual TLS). Always required by the
+    # platform; the community server accepts sensors only with one.
+    enabled: true
+    # -- Client certificate chain (PEM) of this node's sensor, relative to
+    # stateHostPath. A certificate identifies one sensor, so each node has
+    # its own, provisioned on the node at enrolment (`[upload] cert_file`).
+    certFile: tls/client.crt
+    # -- Client private key (PEM, mode 0600, owned by root), relative to
+    # stateHostPath (`[upload] key_file`)
+    keyFile: tls/client.key
 
 capture:
-  # -- Record process execution and exit
-  process: true
-  # -- Record file open, write, delete and rename
-  file: true
-  # -- Record outbound network connections
-  network: true
-  # -- Namespaces whose pods are never recorded
-  excludeNamespaces: [kube-system]
+  # -- Record read-only file opens (`[capture] file_reads`); writes, deletes
+  # and renames are always recorded
+  fileReads: true
+  # -- Mask secrets (tokens, keys, passwords) in captured command lines
+  # (`[capture] redact_argv`)
+  redactArgv: true
+  # -- Extra path prefixes whose file events are not recorded, added to the
+  # sensor defaults (`[capture] exclude_path_prefixes`)
+  extraExcludePathPrefixes: []
+  # -- Extra paths whose modification by an agent is recorded as
+  # `sensor.tamper`, added to the sensor defaults and stateHostPath
+  # (`[capture] protected_paths`)
+  extraProtectedPaths: []
 
-masking:
-  # -- Mask secrets (tokens, keys, passwords) in captured command lines and paths
-  enabled: true
+agents:
+  # -- Use the built-in agent rules (Claude Code, Codex, Cursor Agent, Gemini
+  # CLI, Aider, OpenHands, Python agent frameworks) after your rules
+  # (`[agents] builtin_rules`)
+  builtinRules: true
+  # -- Your agent rules, evaluated first (`[[agents.rules]]`). Each rule has
+  # `id` (required), `name`, and globs or substrings in `exe_names`,
+  # `exe_paths`, `argv_contains`, `cgroup_contains`. A `cgroup_contains`
+  # rule on the pods' cgroup (for example a namespace or pod UID) is the
+  # most reliable way to scope recording.
+  rules: []
 
 buffer:
-  # -- Maximum size of the encrypted local buffer, in MiB. Events are kept there
-  # when the ingestion endpoint is unreachable; overflow is recorded as a
-  # sensor.gap event, never silently dropped.
+  # -- Maximum size of the encrypted local buffer, in MiB (`[buffer]
+  # max_bytes`, 32 MiB to 64 GiB). Events are kept there when the ingestion
+  # endpoint is unreachable; overflow is recorded as a signed sensor.gap
+  # event, never silently dropped.
   maxSizeMiB: 1024
 
-# -- Host directory for the sensor state: encrypted buffer, sensor key and
-# client certificate. Kept across pod restarts so the hash chain continues.
+sdk:
+  # -- Open the local SDK socket (`[sdk]`), through which agent SDKs record
+  # llm.*, mcp.* and approval.* events. The socket is created in
+  # sdk.hostPath on the node; clients must be in group 65532 or listed in
+  # allowedUids.
+  enabled: false
+  # -- Host directory of the socket (mounted at /run/undenia)
+  hostPath: /run/undenia
+  # -- Only accept these user ids (empty: any member of the group)
+  allowedUids: []
+
+# -- Host directory for the sensor state (`[sensor] state_dir`, mounted at
+# /var/lib/undenia): sensor id, signing key, encrypted buffer and client
+# certificate. Kept across pod restarts so the hash chain continues.
 stateHostPath: /var/lib/undenia-sensor
 
 # -- Share the host PID namespace. Required to attribute every event to the
 # real host process and to the pod and container that started it.
 hostPID: true
 
-kubernetesEnrichment:
-  # -- Add pod, namespace, labels and service account to events (read-only
-  # access to pods and namespaces through a ClusterRole).
-  enabled: true
-
-# -- Log level: error, warn, info, debug
+# -- Log level (`UNDENIA_LOG`): error, warn, info, debug
 logLevel: info
 
 # -- Seccomp profile of the sensor container. RuntimeDefault allows bpf() and
@@ -138,8 +175,9 @@ extraEnv: []
 
 probes:
   # -- Command run by the liveness and readiness probes. It exits 0 when the
-  # sensor is attached and its buffer is writable. The sensor opens no port.
-  command: [undenia-sensor, health]
+  # running sensor wrote its status in the last 15 seconds and its chain has
+  # started. The sensor opens no port for it.
+  command: [undenia-sensor, --config, /etc/undenia/sensor.toml, health]
 
 serviceAccount:
   # -- Create a ServiceAccount
@@ -164,15 +202,12 @@ metrics:
     labels: {}
 
 networkPolicy:
-  # -- Create a NetworkPolicy: egress to DNS, the ingestion endpoint and the
-  # Kubernetes API only; ingress only to the metrics port, when enabled.
+  # -- Create a NetworkPolicy: egress to DNS and the ingestion endpoint only
+  # (none at all in file and none modes); ingress only to the metrics port,
+  # when enabled.
   enabled: true
   # -- CIDRs allowed to reach the ingestion endpoint
   ingestCIDRs: [0.0.0.0/0]
-  # -- CIDRs and ports of the Kubernetes API server (for enrichment)
-  kubeAPI:
-    cidrs: [0.0.0.0/0]
-    ports: [443, 6443]
   # -- Namespace selector allowed to scrape metrics
   metricsNamespaceSelector:
     matchLabels:

@@ -26,7 +26,8 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "undenia-sensor.serviceAccountName" . }}
-      automountServiceAccountToken: {{ .Values.kubernetesEnrichment.enabled }}
+      # The sensor never calls the Kubernetes API.
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -50,7 +51,7 @@ spec:
         - name: sensor
           image: {{ include "undenia-sensor.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["run", "--config", "/etc/undenia-sensor/sensor.yaml"]
+          args: ["--config", "/etc/undenia/sensor.toml", "run"]
           securityContext:
             {{- if .Values.compatibility.privileged }}
             # Compatibility mode for kernels without CAP_BPF (< 5.8).
@@ -61,8 +62,11 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             # Kubernetes only makes added capabilities effective for uid 0
-            # (no ambient capabilities), so the sensor runs as root with every
-            # capability dropped except the three eBPF needs.
+            # (no ambient capabilities), so the sensor starts as root with
+            # every capability dropped except those below. Once the eBPF
+            # programs are attached and its keys read, it switches to the
+            # distroless "nonroot" user (65532), clears every capability set
+            # and sets no_new_privs: the running sensor holds no privilege.
             runAsNonRoot: false
             runAsUser: 0
             runAsGroup: 0
@@ -73,8 +77,13 @@ spec:
                 - BPF          # load eBPF programs and maps
                 - PERFMON      # attach to tracepoints and perf events
                 - SYS_RESOURCE # raise RLIMIT_MEMLOCK on kernels < 5.11
+                - SETUID       # switch to the nonroot user after loading
+                - SETGID       # set the nonroot group and supplementary groups
+                - CHOWN        # hand the buffer directory to the nonroot user
               {{- end }}
           env:
+            - name: UNDENIA_LOG
+              value: {{ .Values.logLevel | quote }}
             - name: NODE_NAME
               valueFrom:
                 fieldRef:
@@ -109,11 +118,11 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: config
-              mountPath: /etc/undenia-sensor/sensor.yaml
-              subPath: sensor.yaml
+              mountPath: /etc/undenia/sensor.toml
+              subPath: sensor.toml
               readOnly: true
             - name: state
-              mountPath: /var/lib/undenia-sensor
+              mountPath: /var/lib/undenia
             - name: tracefs
               mountPath: /sys/kernel/tracing
               readOnly: true
@@ -122,15 +131,14 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
-            {{- if .Values.ingest.enrollment.existingSecret }}
-            - name: enrollment
-              mountPath: /etc/undenia-sensor/enrollment
+            {{- if include "undenia-sensor.remote" . }}
+            - name: ca
+              mountPath: /etc/undenia/ca
               readOnly: true
             {{- end }}
-            {{- if .Values.ingest.caBundle.configMapName }}
-            - name: ca
-              mountPath: /etc/undenia-sensor/ca
-              readOnly: true
+            {{- if .Values.sdk.enabled }}
+            - name: sdk
+              mountPath: /run/undenia
             {{- end }}
       volumes:
         - name: config
@@ -152,19 +160,19 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 16Mi
-        {{- if .Values.ingest.enrollment.existingSecret }}
-        - name: enrollment
-          secret:
-            secretName: {{ .Values.ingest.enrollment.existingSecret }}
-            defaultMode: 0400
-            items:
-              - key: {{ .Values.ingest.enrollment.secretKey }}
-                path: token
-        {{- end }}
-        {{- if .Values.ingest.caBundle.configMapName }}
+        {{- if include "undenia-sensor.remote" . }}
         - name: ca
           configMap:
             name: {{ .Values.ingest.caBundle.configMapName }}
+            items:
+              - key: {{ include "undenia-sensor.caKey" . }}
+                path: {{ .Values.ingest.caBundle.key }}
+        {{- end }}
+        {{- if .Values.sdk.enabled }}
+        - name: sdk
+          hostPath:
+            path: {{ .Values.sdk.hostPath }}
+            type: DirectoryOrCreate
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

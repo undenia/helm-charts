@@ -8,14 +8,21 @@ Every workload must declare CPU and memory requests and limits, use a
 read-only root filesystem, forbid privilege escalation, drop all capabilities
 and use a RuntimeDefault or Localhost seccomp profile. Workloads other than the
 sensor must run as non-root and must not share host namespaces. The sensor may
-only add BPF, PERFMON and SYS_RESOURCE and may only share the host PID namespace.
+only add BPF, PERFMON and SYS_RESOURCE (eBPF) and SETUID, SETGID and CHOWN
+(to switch to the nonroot user, after which it holds no capability), and may
+only share the host PID namespace.
 """
 import sys
 
 import yaml
 
-SENSOR_CAPS = {"BPF", "PERFMON", "SYS_RESOURCE"}
-SENSOR_HOST_PATHS = {"/sys/kernel/tracing", "/sys/kernel/btf", "/var/lib/undenia-sensor"}
+SENSOR_CAPS = {"BPF", "PERFMON", "SYS_RESOURCE", "SETUID", "SETGID", "CHOWN"}
+SENSOR_HOST_PATHS = {
+    "/sys/kernel/tracing",
+    "/sys/kernel/btf",
+    "/var/lib/undenia-sensor",
+    "/run/undenia",
+}
 
 
 def pod_specs(docs):

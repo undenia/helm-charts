@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-ingest:
-  endpoint: ingest.undenia.com:443
-kubernetesEnrichment:
-  enabled: false
+upload:
+  mode: file
 networkPolicy:
   enabled: false
 serviceAccount:

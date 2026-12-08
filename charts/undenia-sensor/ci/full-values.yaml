@@ -1,13 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 image:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+upload:
+  mode: community
+  batchMaxEvents: 1000
 ingest:
-  endpoint: community.example.internal:4433
+  endpoint: community.example.internal:7443
   serverName: community.example.internal
   caBundle:
     configMapName: community-ca
-  enrollment:
-    existingSecret: undenia-enrollment
+  clientCertificate:
+    certFile: tls/node.crt
+    keyFile: tls/node.key
+capture:
+  fileReads: false
+  extraExcludePathPrefixes: [/var/cache/]
+  extraProtectedPaths: [/etc/agent-policy/]
+agents:
+  builtinRules: true
+  rules:
+    - id: batch-agents
+      name: "Batch agents (namespace \"agents\")"
+      cgroup_contains: [kubepods]
+      exe_names: ["agent-*"]
+buffer:
+  maxSizeMiB: 2048
+sdk:
+  enabled: true
+  allowedUids: [1000, 1001]
 metrics:
   enabled: true
   serviceMonitor:
@@ -19,6 +39,3 @@ priorityClass:
   name: system-node-critical
 networkPolicy:
   ingestCIDRs: [10.0.0.0/8]
-  kubeAPI:
-    cidrs: [10.3.0.1/32]
-    ports: [443]

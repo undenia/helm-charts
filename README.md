@@ -18,10 +18,14 @@ Charts are published as signed OCI artifacts on GitHub Container Registry:
 
 ```bash
 helm install undenia-sensor oci://ghcr.io/undenia/charts/undenia-sensor \
-  --version 0.1.0 --namespace undenia-sensor --create-namespace \
-  --set ingest.endpoint=ingest.undenia.com:443 \
-  --set ingest.enrollment.existingSecret=undenia-enrollment
+  --version 0.2.0 --namespace undenia-sensor --create-namespace \
+  --set upload.mode=community \
+  --set ingest.endpoint=undenia.example.lan:7443 \
+  --set ingest.caBundle.configMapName=undenia-ingest-ca
 ```
+
+Each node's sensor needs its own enrolled client certificate: see
+[Enrolment](charts/undenia-sensor/README.md#enrolment).
 
 ### Verify the signature first
 
@@ -29,7 +33,7 @@ Every chart is signed with [Sigstore Cosign](https://docs.sigstore.dev/) by the
 release workflow of this repository, without long-lived keys:
 
 ```bash
-cosign verify ghcr.io/undenia/charts/undenia-sensor:0.1.0 \
+cosign verify ghcr.io/undenia/charts/undenia-sensor:0.2.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/undenia/helm-charts/\.github/workflows/release\.yml@refs/tags/undenia-sensor-v'
 ```
@@ -69,9 +73,10 @@ by its isolated release pipeline, and published with each release on
 
 Every installer ships with its SHA-256 checksum, an SBOM and a SLSA provenance
 statement. The sensor on every platform keeps the same evidence format
-(`spec/SPEC.md`) and the same mTLS enrollment flow as the chart: an enrollment
-token is used once, then the private key stays on the machine (TPM, Secure
-Enclave or OS keystore where available).
+(`spec/SPEC.md`) and the same enrolment model: a single-use enrolment token
+registers the sensor's public key and obtains its mTLS client certificate,
+and the private keys stay on the machine (TPM, Secure Enclave or OS keystore
+where available).
 
 ## Development
 
