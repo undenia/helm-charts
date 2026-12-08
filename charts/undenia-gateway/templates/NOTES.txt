@@ -1,9 +1,21 @@
 The Undenia gateway is reachable inside the cluster at:
-  {{ ternary "https" "http" .Values.tls.enabled }}://{{ include "undenia-gateway.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+  agents (LLM and MCP proxy): http://{{ include "undenia-gateway.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+  administration (approvals): http://{{ include "undenia-gateway.fullname" . }}-admin.{{ .Release.Namespace }}.svc:{{ .Values.service.adminPort }}
 
-Point your agents' model API base URL to this address and give them a
-short-lived gateway token, never a provider key. Only pods allowed by
-networkPolicy.agentPeers (default: label undenia.com/agent=true) can connect.
+The gateway speaks plain HTTP: terminate TLS in front of it (service mesh,
+ingress or sidecar) for any traffic that leaves the node.
+
+Point your agents' model API base URL to http://<gateway>:{{ .Values.service.port }}/<upstream>
+(for example /openai/v1 or /anthropic) and give them a short-lived gateway
+token, never a provider key:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "undenia-gateway.fullname" . }} -- \
+    undenia-gateway token --config /etc/undenia/gateway.yaml --agent <id> --name "<name>" --ttl 3600
+Only pods allowed by networkPolicy.agentPeers (default: label
+undenia.com/agent=true) can connect.
+{{- if eq .Values.sink.kind "none" }}
+
+sink.kind=none: evidence stays in the gateway's local journal.
+{{- end }}
 
 Run the chart tests:
   helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

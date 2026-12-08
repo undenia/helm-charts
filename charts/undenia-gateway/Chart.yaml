@@ -3,7 +3,7 @@ apiVersion: v2
 name: undenia-gateway
 description: Undenia LLM and MCP gateway that records, signs and forwards prompts, responses and tool calls
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "0.1.0"
 kubeVersion: ">=1.29.0-0"
 home: https://undenia.com

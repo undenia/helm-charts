@@ -13,23 +13,23 @@ spec:
       {{- include "undenia-gateway.selectorLabels" . | nindent 6 }}
   policyTypes: [Ingress, Egress]
   ingress:
+    # Agents: LLM and MCP proxy.
     - from:
         {{- toYaml .Values.networkPolicy.agentPeers | nindent 8 }}
       ports:
         - protocol: TCP
-          port: 8443
-    {{- if .Values.metrics.enabled }}
+          port: {{ .Values.service.port }}
+    # Administration (approvals): this namespace only by default.
     - from:
-        - namespaceSelector:
-            {{- toYaml .Values.networkPolicy.metricsNamespaceSelector | nindent 12 }}
+        {{- toYaml .Values.networkPolicy.adminPeers | nindent 8 }}
       ports:
         - protocol: TCP
-          port: {{ .Values.metrics.port }}
-    {{- end }}
+          port: {{ .Values.service.adminPort }}
   egress:
     - ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
+    # Model providers and MCP servers, outside private ranges.
     - to:
         - ipBlock:
             cidr: {{ .Values.networkPolicy.providerEgress.cidr }}
@@ -40,12 +40,15 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+    {{- with (include "undenia-gateway.sinkPort" .) }}
+    # Evidence sink.
     - to:
-        {{- range .Values.networkPolicy.ingestCIDRs }}
+        {{- range $.Values.networkPolicy.sinkCIDRs }}
         - ipBlock:
             cidr: {{ . }}
         {{- end }}
       ports:
         - protocol: TCP
-          port: {{ include "undenia-gateway.ingestPort" . }}
+          port: {{ . }}
+    {{- end }}
 {{- end }}

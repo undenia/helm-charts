@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+providerCredentialsSecret: gateway-providers
+secrets:
+  existingSecret: gateway-keys
+recording:
+  storeBodies: false
+sink:
+  kind: http
+  url: https://undenia.example.lan:8443/v1/ingest
+persistence:
+  enabled: false

@@ -15,9 +15,21 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: agents
       protocol: TCP
-    {{- if .Values.metrics.enabled }}
-    - name: metrics
-      port: {{ .Values.metrics.port }}
-      targetPort: metrics
+---
+# Approvals API: never exposed to agents, ClusterIP only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "undenia-gateway.fullname" . }}-admin
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "undenia-gateway.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "undenia-gateway.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: admin
+      port: {{ .Values.service.adminPort }}
+      targetPort: admin
       protocol: TCP
-    {{- end }}

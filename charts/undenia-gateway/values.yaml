@@ -2,9 +2,6 @@
 # Default values for undenia-gateway. Every key is documented in README.md and
 # validated by values.schema.json.
 
-# -- Number of replicas when autoscaling is disabled
-replicaCount: 2
-
 image:
   # -- Image registry
   registry: ghcr.io
@@ -24,73 +21,129 @@ nameOverride: ""
 # -- Override the full release name
 fullnameOverride: ""
 
-# -- Model providers the gateway may forward to. Requests for any other provider
-# are refused.
-providers: [openai, anthropic, mistral]
+# The chart renders the gateway's configuration (YAML, keys of
+# gateway/src/config.rs and gateway/examples/gateway.yaml in the undenia
+# repository) into a ConfigMap mounted at /etc/undenia/gateway.yaml. The
+# gateway serves plain HTTP on 8787 (agents: LLM and MCP proxy) and 8788
+# (administration: approvals); terminate TLS in front of it (ingress, service
+# mesh or sidecar). It keeps its journal in /var/lib/undenia-gateway.
+#
+# One gateway identity writes one hash chain, so the chart runs exactly one
+# replica. Run several releases (one identity each) to scale.
 
-# -- Name of an existing Secret with the real provider API keys, exposed to the
-# gateway as environment variables (for example OPENAI_API_KEY,
-# ANTHROPIC_API_KEY, MISTRAL_API_KEY). Agents never see these keys: they only
-# hold a short-lived gateway token.
+# -- Log filter (`UNDENIA_LOG`): error, warn, info, debug, or a tracing
+# filter. Logs are JSON on stderr.
+logLevel: info
+
+secrets:
+  # -- (required) Existing Secret with the gateway keys, mounted as files and
+  # referenced with `file:` in the configuration. Keys: `signing-key`
+  # (Ed25519 seed, `undenia-gateway keygen`), `token-key` (HMAC key of agent
+  # tokens), `admin-token` (at least 32 characters), `body-key` (when
+  # recording.storeBodies), `previous-token-key` (when
+  # secrets.previousTokenKey), `sink-token` (with sink.kind=http),
+  # `webhook-secret` (with approvals.webhook.url).
+  existingSecret: ""
+  # -- Also accept agent tokens signed with `previous-token-key` (rotation)
+  previousTokenKey: false
+
+# -- Existing Secret with the real provider and MCP credentials, exposed as
+# environment variables (for example OPENAI_API_KEY, ANTHROPIC_API_KEY) and
+# referenced by `api_key: {env: ...}` / `bearer: {env: ...}`. Agents never
+# see these keys: they only hold a short-lived gateway token.
 providerCredentialsSecret: ""
 
+# -- Model providers (`upstreams`), with the gateway's keys: `name`, `kind`
+# (openai, anthropic, generic), `base_url`, optional `provider`, `api_key`
+# ({env: VAR}), `auth_header` and `auth_scheme` (generic only). Agents reach
+# them at /<name>/... on the agents port.
+upstreams:
+  - name: openai
+    kind: openai
+    base_url: https://api.openai.com
+    api_key: { env: OPENAI_API_KEY }
+  - name: anthropic
+    kind: anthropic
+    base_url: https://api.anthropic.com
+    api_key: { env: ANTHROPIC_API_KEY }
+
+auth:
+  # -- Maximum lifetime of agent tokens, in seconds
+  # (`auth.max_token_ttl_secs`, 60 to 2592000)
+  maxTokenTtlSecs: 86400
+
+# -- Request limits (`limits`): max_request_bytes, max_capture_bytes,
+# connect_timeout_secs, response_timeout_secs, stream_idle_timeout_secs,
+# requests_per_minute, burst, max_concurrent_requests. Empty: defaults.
+limits: {}
+
 mcp:
-  # -- Proxy MCP tool calls in addition to model APIs
-  enabled: true
+  # -- Remote MCP servers proxied at /mcp/<name> (`mcp.servers`): `name`,
+  # `url`, optional `bearer` ({env: VAR})
+  servers: []
+  # -- MCP policy (`mcp.policy`, same format as gateway/examples/policy.yaml).
+  # Empty: no policy.
+  policy: {}
+  # -- Extra Host header values accepted on /mcp/* (`mcp.allowed_hosts`,
+  # DNS rebinding protection); the Service names and localhost are always
+  # included
+  extraAllowedHosts: []
 
-agentAuth:
-  # -- JWKS URL used to verify the short-lived tokens presented by agents.
-  # Empty: tokens are verified against the signing key in agentAuth.existingSecret.
-  jwksUrl: ""
-  # -- Existing Secret holding the public key (key: public.pem) that verifies
-  # agent tokens, when jwksUrl is empty
-  existingSecret: ""
-  # -- Maximum accepted token lifetime
-  maxTokenTTL: 1h
+approvals:
+  # -- A pending approval is denied after this delay (`approvals.timeout_secs`)
+  timeoutSecs: 300
+  # -- Maximum pending approvals (`approvals.max_pending`)
+  maxPending: 256
+  # -- Webhook notified of new approval requests (`approvals.webhook.url`,
+  # https://); signed with the `webhook-secret` key of secrets.existingSecret
+  webhookUrl: ""
 
-signing:
-  # -- (required) Existing Secret holding the gateway Ed25519 signing key
-  # (key: signing.key). Use a hardware-backed key where available.
-  existingSecret: ""
-  # -- Key in that Secret
-  secretKey: signing.key
+recording:
+  # -- Store request and response bodies, encrypted with `body-key`
+  # (`recording.store_bodies`)
+  storeBodies: true
+  # -- Redaction settings (`recording.redaction`: enabled, builtin, rules)
+  redaction:
+    enabled: true
+    builtin: true
 
-ingest:
-  # -- (required) Ingestion endpoint as host:port
+sink:
+  # -- Where evidence goes (`sink.kind`): `none` (local journal only), `grpc`
+  # (Undenia ingestion, mutual TLS) or `http` (community server, bearer token
+  # in the `sink-token` key of secrets.existingSecret)
+  kind: none
+  # -- grpc: ingestion endpoint as host:port (`sink.endpoint`)
   endpoint: ""
-  # -- TLS server name to verify, if it differs from the endpoint host
+  # -- grpc: TLS server name, if it differs from the host (`sink.domain`)
   serverName: ""
-  # -- Existing Secret of type kubernetes.io/tls with the gateway mTLS client
-  # certificate for ingestion (tls.crt, tls.key)
-  clientCertSecret: ""
-  # -- Extra CA bundle (ConfigMap) to verify the ingestion server
+  # -- grpc: ConfigMap with the CA bundle of the ingestion server (`sink.ca_file`)
   caBundle:
     configMapName: ""
     key: ca.crt
+  # -- grpc: Secret of type kubernetes.io/tls with the gateway client
+  # certificate (`sink.cert_file`, `sink.key_file`)
+  clientCertSecret: ""
+  # -- http: ingestion URL of the community server, https:// (`sink.url`)
+  url: ""
 
-tls:
-  # -- Serve agents over TLS. Strongly recommended, even inside the cluster.
+persistence:
+  # -- Keep the journal on a PersistentVolumeClaim (recommended: events not
+  # yet delivered survive restarts)
   enabled: true
-  # -- Existing Secret of type kubernetes.io/tls with the serving certificate
-  existingSecret: ""
-  certManager:
-    # -- Request the serving certificate from cert-manager
-    enabled: false
-    # -- Issuer reference
-    issuerRef:
-      name: ""
-      kind: ClusterIssuer
-    # -- Extra DNS names (the in-cluster service names are always included)
-    dnsNames: []
-
-# -- Log level: error, warn, info, debug
-logLevel: info
+  # -- Use an existing claim
+  existingClaim: ""
+  # -- Storage class (empty: cluster default). Prefer an encrypted class.
+  storageClass: ""
+  # -- Volume size
+  size: 5Gi
 
 service:
   # -- Service type. The gateway is meant for in-cluster agents: keep ClusterIP.
   type: ClusterIP
-  # -- Port agents connect to
-  port: 8443
+  # -- Agents port (LLM and MCP proxy, plain HTTP)
+  port: 8787
+  # -- Admin port (approvals API, plain HTTP), on a separate ClusterIP Service
+  adminPort: 8788
 
 resources:
   requests:
@@ -99,25 +152,6 @@ resources:
   limits:
     cpu: "1"
     memory: 512Mi
-
-autoscaling:
-  # -- Enable the HorizontalPodAutoscaler
-  enabled: true
-  minReplicas: 2
-  maxReplicas: 10
-  # -- Target average CPU utilization (percent of requests)
-  targetCPUUtilizationPercentage: 70
-  # -- Target average memory utilization (percent of requests)
-  targetMemoryUtilizationPercentage: 80
-
-podDisruptionBudget:
-  # -- Create a PodDisruptionBudget
-  enabled: true
-  minAvailable: 1
-
-# -- Spread replicas across zones and nodes
-topologySpread:
-  enabled: true
 
 serviceAccount:
   create: true
@@ -133,37 +167,29 @@ podSecurityContext:
     type: RuntimeDefault
 
 networkPolicy:
-  # -- Create a NetworkPolicy (ingress from agents only; egress to DNS, model
-  # providers and ingestion only)
+  # -- Create a NetworkPolicy: agents port from agentPeers only, admin port
+  # from this namespace only; egress to DNS, HTTPS outside private ranges
+  # (providers, MCP servers) and the evidence sink only.
   enabled: true
-  # -- Peers allowed to call the gateway. Default: any pod labelled
+  # -- Peers allowed to call the agents port. Default: any pod labelled
   # undenia.com/agent=true, in any namespace.
   agentPeers:
     - namespaceSelector: {}
       podSelector:
         matchLabels:
           undenia.com/agent: "true"
-  # -- CIDRs the gateway may reach on 443 (model providers). Private ranges are
-  # excluded by default to prevent the gateway being used to reach internal services.
+  # -- Peers allowed to call the admin port (approvals). Default: pods of
+  # the release namespace only.
+  adminPeers:
+    - podSelector: {}
+  # -- CIDRs the gateway may reach on 443 (model providers, MCP servers).
+  # Private ranges are excluded by default so that the gateway cannot be used
+  # to reach internal services.
   providerEgress:
     cidr: 0.0.0.0/0
     except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
-  # -- CIDRs of the ingestion endpoint
-  ingestCIDRs: [0.0.0.0/0]
-  # -- Namespace selector allowed to scrape metrics
-  metricsNamespaceSelector:
-    matchLabels:
-      kubernetes.io/metadata.name: monitoring
-
-metrics:
-  # -- Expose Prometheus metrics
-  enabled: true
-  # -- Metrics port (plain HTTP, restricted by the NetworkPolicy)
-  port: 9464
-  serviceMonitor:
-    enabled: false
-    interval: 30s
-    labels: {}
+  # -- CIDRs of the evidence sink (ingestion or community server)
+  sinkCIDRs: [0.0.0.0/0]
 
 # -- Node selector
 nodeSelector: {}

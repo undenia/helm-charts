@@ -57,11 +57,16 @@ expect_failure undenia-sensor --set image.digest=latest
 expect_failure undenia-sensor --set resources=null
 expect_failure undenia-sensor --set unknownKey=1
 expect_failure undenia-gateway --set podSecurityContext.runAsNonRoot=false
-expect_failure undenia-gateway --set signing.existingSecret=
-expect_failure undenia-gateway --set ingest.clientCertSecret=
-expect_failure undenia-gateway --set tls.existingSecret=
-expect_failure undenia-gateway --set agentAuth.jwksUrl=http://insecure.example
-expect_failure undenia-gateway --set providers={}
+expect_failure undenia-gateway --set secrets.existingSecret=
+expect_failure undenia-gateway --set sink.kind=grpc
+expect_failure undenia-gateway --set sink.kind=grpc --set sink.endpoint=x.example:443
+expect_failure undenia-gateway --set sink.kind=http
+expect_failure undenia-gateway --set sink.kind=http --set sink.url=http://insecure.example/v1/ingest
+expect_failure undenia-gateway --set 'upstreams[0].name=x' --set 'upstreams[0].kind=openai' --set 'upstreams[0].base_url=http://insecure.example'
+expect_failure undenia-gateway --set approvals.webhookUrl=http://insecure.example
+expect_failure undenia-gateway --set replicaCount=2
+expect_failure undenia-gateway --set tls.enabled=true
+expect_failure undenia-gateway --set metrics.enabled=true
 expect_failure undenia-community-server --set tls.mode=files
 expect_failure undenia-community-server --set tls.mode=off
 expect_failure undenia-community-server --set grpc.clientAuth=maybe
