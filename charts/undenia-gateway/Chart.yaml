@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: undenia-gateway
+description: Undenia LLM and MCP gateway that records, signs and forwards prompts, responses and tool calls
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+home: https://undenia.com
+icon: https://undenia.com/icon.svg
+sources:
+  - https://github.com/undenia/undenia
+  - https://github.com/undenia/helm-charts
+keywords: [undenia, llm, mcp, gateway, ai-agents, audit, evidence]
+maintainers:
+  - name: Undenia
+    email: contact@undenia.com
+    url: https://undenia.com
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/category: security
+  artifacthub.io/containsSecurityUpdates: "false"

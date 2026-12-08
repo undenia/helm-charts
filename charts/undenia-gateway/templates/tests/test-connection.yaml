@@ -1,0 +1,35 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+# helm test: the gateway answers on its health endpoint. The test pod carries the
+# agent label so the NetworkPolicy lets it in.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "undenia-gateway.fullname" . }}-test
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "undenia-gateway.labels" . | nindent 4 }}
+    undenia.com/agent: "true"
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wget
+      image: docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+      command: ["wget", "-q", "-O", "-", "-T", "10"{{ if .Values.tls.enabled }}, "--no-check-certificate"{{ end }}, "{{ ternary "https" "http" .Values.tls.enabled }}://{{ include "undenia-gateway.fullname" . }}:{{ .Values.service.port }}/healthz"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { cpu: 100m, memory: 32Mi }
