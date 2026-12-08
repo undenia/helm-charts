@@ -1,8 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-ingest:
-  tls:
-    existingSecret: community-tls
-    clientCASecret: community-client-ca
-dashboard:
-  auth:
-    existingSecret: community-dashboard
+# Defaults: generated TLS, mutual TLS on gRPC.
+retention:
+  days: 30

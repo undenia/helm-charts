@@ -25,46 +25,90 @@ nameOverride: ""
 # -- Override the full release name
 fullnameOverride: ""
 
-# -- Log level: error, warn, info, debug
+# The chart renders the server's TOML configuration (keys of
+# community-server/config.example.toml in the undenia repository) into a
+# ConfigMap mounted at /etc/undenia/config.toml. Data, including the
+# generated TLS material and the CA that issues sensor client certificates,
+# lives in /var/lib/undenia (`data_dir`) on the persistent volume.
+
+# -- Log filter (`[log] level`): error, warn, info, debug, or a tracing
+# filter such as "undenia_server=debug"
 logLevel: info
 
-ingest:
-  # -- Port of the gRPC ingestion endpoint (mTLS) used by sensors and gateways
-  port: 4433
-  tls:
-    # -- (required) Existing Secret of type kubernetes.io/tls with the server
-    # certificate presented to sensors
-    existingSecret: ""
-    # -- (required) Existing Secret with the CA (key: ca.crt) that issues sensor
-    # client certificates. Only sensors with a certificate from this CA can send.
-    clientCASecret: ""
-  enrollment:
-    # -- Existing Secret with the admin enrollment secret (key: token) used to
-    # issue enrollment tokens to new sensors
-    existingSecret: ""
+http:
+  # -- Port of the web interface, REST API, enrolment (POST /v1/enroll) and
+  # HTTP ingestion, served over TLS 1.3 (`[http] listen`)
+  port: 8443
 
-dashboard:
-  # -- Port of the web dashboard (HTTP, behind your ingress or port-forward)
-  port: 8080
-  auth:
-    # -- (required) Existing Secret with the dashboard administrator password
-    # hash (key: password-hash, argon2id)
-    existingSecret: ""
+grpc:
+  # -- Serve gRPC ingestion for sensors and gateways (`[grpc] enabled`)
+  enabled: true
+  # -- Port of the gRPC ingestion endpoint, TLS 1.3 (`[grpc] listen`)
+  port: 7443
+  # -- `required`: client certificate issued at enrolment only (mutual TLS);
+  # `optional`: client certificate or bearer sensor token; `off`: bearer
+  # sensor tokens only (`[grpc] client_auth`)
+  clientAuth: required
 
-anchoring:
-  opentimestamps:
-    # -- Anchor checkpoints with OpenTimestamps (free public calendars)
-    enabled: true
-    # -- Calendar servers
-    calendars:
-      - https://a.pool.opentimestamps.org
-      - https://b.pool.opentimestamps.org
-      - https://a.pool.eternitywall.com
+tls:
+  # -- `auto`: the server generates a private CA and its certificate in the
+  # data volume (pin the fingerprint printed in its log); `files`: use the
+  # Secret below, e.g. from cert-manager (`[tls] mode`)
+  mode: auto
+  # -- Extra names of the generated certificate (`[tls] hostnames`); the
+  # Service names are always included
+  extraHostnames: []
+  # -- (required with mode files) Existing Secret of type kubernetes.io/tls
+  # with the server certificate (`[tls] cert_file`, `key_file`)
+  existingSecret: ""
+
+auth:
+  # -- Lifetime of single-use enrolment tokens, in minutes
+  # (`[auth] enrollment_token_minutes`, 1 to 10080)
+  enrollmentTokenMinutes: 60
+  # -- Idle session timeout, in minutes (`[auth] session_idle_minutes`)
+  sessionIdleMinutes: 30
+  # -- Failed logins allowed per username and per address within 15 minutes
+  # (`[auth] max_failed_logins`)
+  maxFailedLogins: 10
 
 retention:
-  # -- Days to keep events. 0 keeps everything. Deleting old segments never
-  # breaks verification of the remaining ones (checkpoints are kept).
+  # -- Days to keep events (`[retention] days`). 0 keeps everything. Events
+  # are deleted only up to the last signed checkpoint before that date, so
+  # what remains stays verifiable.
   days: 365
+
+rules:
+  # -- Existing ConfigMap with detection rules (for example files of
+  # https://github.com/undenia/rules), mounted read-only at
+  # /etc/undenia/rules (`[rules] dir`). Empty: no rules.
+  configMapName: ""
+  # -- Deployment settings visible to rules as context.* (`[rules.context]`),
+  # strings or lists of strings
+  context: {}
+
+alerts:
+  # -- Alert when a sensor sends nothing for this many minutes; 0 disables
+  # (`[alerts] sensor_silence_minutes`)
+  sensorSilenceMinutes: 10
+
+approvals:
+  # -- A pending approval request is denied after this delay
+  # (`[approvals] timeout_minutes`)
+  timeoutMinutes: 15
+
+anchoring:
+  # -- Anchor checkpoints in Bitcoin through public OpenTimestamps calendars
+  # (`[anchoring] enabled`). Only one SHA-256 digest per interval leaves the
+  # server.
+  enabled: false
+  # -- Interval in minutes (`[anchoring] interval_minutes`, 10 to 10080)
+  intervalMinutes: 60
+  # -- Calendar servers, https:// only (`[anchoring] calendars`)
+  calendars:
+    - https://alice.btc.calendar.opentimestamps.org
+    - https://bob.btc.calendar.opentimestamps.org
+    - https://finney.calendar.eternitywall.com
 
 persistence:
   # -- Store data on a PersistentVolumeClaim (strongly recommended)
@@ -79,17 +123,19 @@ persistence:
   accessMode: ReadWriteOnce
 
 service:
-  # -- Service type for the dashboard
+  # -- Service type for the web interface and REST API (HTTPS)
   type: ClusterIP
   ingest:
-    # -- Service type for ingestion. Use LoadBalancer to receive events from
-    # sensors outside the cluster.
+    # -- Service type for gRPC ingestion. Use LoadBalancer to receive events
+    # from sensors outside the cluster.
     type: ClusterIP
     # -- Annotations for the ingestion Service (for example a cloud load balancer size)
     annotations: {}
 
 ingress:
-  # -- Expose the dashboard with an Ingress
+  # -- Expose the web interface with an Ingress. The backend speaks HTTPS:
+  # configure your controller for it (for example
+  # nginx.ingress.kubernetes.io/backend-protocol: HTTPS).
   enabled: false
   # -- Ingress class name
   className: ""
@@ -124,28 +170,16 @@ podSecurityContext:
 networkPolicy:
   # -- Create a NetworkPolicy
   enabled: true
-  # -- Peers allowed to send events (empty list: anyone, since sensors
-  # authenticate with mTLS)
+  # -- Peers allowed to reach gRPC ingestion (empty list: anyone, since
+  # sensors authenticate with their client certificate)
   ingestPeers: []
-  # -- Peers allowed to open the dashboard (default: ingress controllers in
-  # namespaces labelled undenia.com/ingress=true)
+  # -- Peers allowed to reach the web interface and REST API, including
+  # enrolment and HTTP ingestion (default: ingress controllers in namespaces
+  # labelled undenia.com/ingress=true)
   dashboardPeers:
     - namespaceSelector:
         matchLabels:
           undenia.com/ingress: "true"
-  # -- Namespace selector allowed to scrape metrics
-  metricsNamespaceSelector:
-    matchLabels:
-      kubernetes.io/metadata.name: monitoring
-
-metrics:
-  # -- Expose Prometheus metrics on a separate port
-  enabled: true
-  port: 9464
-  serviceMonitor:
-    enabled: false
-    interval: 30s
-    labels: {}
 
 # -- Node selector
 nodeSelector: {}

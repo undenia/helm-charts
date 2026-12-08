@@ -6,8 +6,11 @@ kind: Pod
 metadata:
   name: {{ include "undenia-gateway.fullname" . }}-test
   namespace: {{ .Release.Namespace }}
+  # No selector labels: the Services must never route to this pod.
   labels:
-    {{- include "undenia-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/part-of: undenia
+    app.kubernetes.io/component: test
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
     undenia.com/agent: "true"
   annotations:
     helm.sh/hook: test
@@ -24,7 +27,7 @@ spec:
   containers:
     - name: wget
       image: docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
-      command: ["wget", "-q", "-O", "-", "-T", "10"{{ if .Values.tls.enabled }}, "--no-check-certificate"{{ end }}, "{{ ternary "https" "http" .Values.tls.enabled }}://{{ include "undenia-gateway.fullname" . }}:{{ .Values.service.port }}/healthz"]
+      command: ["wget", "-q", "-O", "-", "-T", "10", "http://{{ include "undenia-gateway.fullname" . }}:{{ .Values.service.port }}/healthz"]
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

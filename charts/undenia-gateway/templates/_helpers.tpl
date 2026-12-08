@@ -47,14 +47,17 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end }}
 
-{{- define "undenia-gateway.tlsSecret" -}}
-{{- if .Values.tls.certManager.enabled }}
-{{- printf "%s-tls" (include "undenia-gateway.fullname" .) }}
-{{- else }}
-{{- required "tls.existingSecret is required when tls.enabled is true and cert-manager is not used" .Values.tls.existingSecret }}
-{{- end }}
+{{- define "undenia-gateway.secret" -}}
+{{- required "secrets.existingSecret is required (gateway keys)" .Values.secrets.existingSecret }}
 {{- end }}
 
-{{- define "undenia-gateway.ingestPort" -}}
-{{- regexFind "[0-9]+$" (required "ingest.endpoint is required (host:port)" .Values.ingest.endpoint) }}
+{{- /* Port of the evidence sink, for the NetworkPolicy. */ -}}
+{{- define "undenia-gateway.sinkPort" -}}
+{{- if eq .Values.sink.kind "grpc" }}
+{{- regexFind "[0-9]+$" (required "sink.endpoint is required with sink.kind=grpc (host:port)" .Values.sink.endpoint) }}
+{{- else if eq .Values.sink.kind "http" }}
+{{- $u := urlParse (required "sink.url is required with sink.kind=http" .Values.sink.url) }}
+{{- $port := regexFind ":[0-9]+$" $u.host | trimPrefix ":" }}
+{{- default "443" $port }}
+{{- end }}
 {{- end }}

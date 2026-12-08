@@ -5,8 +5,9 @@
   "additionalProperties": false,
   "required": [
     "image",
-    "ingest",
-    "signing",
+    "secrets",
+    "sink",
+    "service",
     "resources",
     "podSecurityContext"
   ],
@@ -262,100 +263,263 @@
     },
     "logLevel": {
       "type": "string",
-      "enum": [
-        "error",
-        "warn",
-        "info",
-        "debug"
-      ]
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9_:=,.-]+$"
     },
-    "replicaCount": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 100
-    },
-    "providers": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "enum": [
-          "openai",
-          "anthropic",
-          "mistral",
-          "azure-openai",
-          "google",
-          "bedrock",
-          "ollama"
-        ]
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        },
+        "previousTokenKey": {
+          "type": "boolean"
+        }
       },
-      "uniqueItems": true,
-      "minItems": 1
+      "required": [
+        "existingSecret"
+      ]
     },
     "providerCredentialsSecret": {
       "type": "string",
       "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
       "maxLength": 253
     },
+    "upstreams": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "base_url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic",
+              "generic"
+            ]
+          },
+          "base_url": {
+            "type": "string",
+            "pattern": "^https://[^\\s\"]+$",
+            "maxLength": 2048
+          },
+          "provider": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+          },
+          "api_key": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "env"
+            ],
+            "properties": {
+              "env": {
+                "type": "string",
+                "pattern": "^[A-Z_][A-Z0-9_]{0,127}$"
+              }
+            },
+            "description": "Secrets come from providerCredentialsSecret as environment variables"
+          },
+          "auth_header": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "auth_scheme": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,32}$"
+          }
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxTokenTtlSecs": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 2592000
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_request_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 268435456
+        },
+        "max_capture_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 268435456
+        },
+        "connect_timeout_secs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "response_timeout_secs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "stream_idle_timeout_secs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "requests_per_minute": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "burst": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "max_concurrent_requests": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
     "mcp": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "enabled": {
+        "servers": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "url"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https://[^\\s\"]+$",
+                "maxLength": 2048
+              },
+              "bearer": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "env"
+                ],
+                "properties": {
+                  "env": {
+                    "type": "string",
+                    "pattern": "^[A-Z_][A-Z0-9_]{0,127}$"
+                  }
+                },
+                "description": "Secrets come from providerCredentialsSecret as environment variables"
+              }
+            }
+          }
+        },
+        "policy": {
+          "type": "object"
+        },
+        "extraAllowedHosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9.:*\\[\\]-]{1,253}$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeoutSecs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "maxPending": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "webhookUrl": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "type": "string",
+              "pattern": "^https://[^\\s\"]+$",
+              "maxLength": 2048
+            }
+          ]
+        }
+      }
+    },
+    "recording": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storeBodies": {
           "type": "boolean"
+        },
+        "redaction": {
+          "type": "object"
         }
       }
     },
-    "agentAuth": {
+    "sink": {
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
       "properties": {
-        "jwksUrl": {
+        "kind": {
           "type": "string",
-          "pattern": "^$|^https://"
+          "enum": [
+            "none",
+            "grpc",
+            "http"
+          ]
         },
-        "existingSecret": {
-          "type": "string",
-          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-          "maxLength": 253
-        },
-        "maxTokenTTL": {
-          "type": "string",
-          "pattern": "^[0-9]+(s|m|h)$"
-        }
-      }
-    },
-    "signing": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "existingSecret": {
-          "type": "string",
-          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-          "maxLength": 253
-        },
-        "secretKey": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
-    "ingest": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
         "endpoint": {
           "type": "string",
-          "description": "host:port",
           "pattern": "^$|^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?:[0-9]{1,5}$"
         },
         "serverName": {
           "type": "string",
           "pattern": "^$|^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"
-        },
-        "clientCertSecret": {
-          "type": "string",
-          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-          "maxLength": 253
         },
         "caBundle": {
           "type": "object",
@@ -368,60 +532,47 @@
             },
             "key": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[A-Za-z0-9._-]{1,253}$"
             }
           }
+        },
+        "clientCertSecret": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        },
+        "url": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "type": "string",
+              "pattern": "^https://[^\\s\"]+$",
+              "maxLength": 2048
+            }
+          ]
         }
-      },
-      "required": [
-        "endpoint"
-      ]
+      }
     },
-    "tls": {
+    "persistence": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean"
         },
-        "existingSecret": {
+        "existingClaim": {
           "type": "string",
           "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
           "maxLength": 253
         },
-        "certManager": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "issuerRef": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-                  "maxLength": 253
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "Issuer",
-                    "ClusterIssuer"
-                  ]
-                }
-              }
-            },
-            "dnsNames": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^$|^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"
-              }
-            }
-          }
+        "storageClass": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string",
+          "pattern": "^[0-9]+(Mi|Gi|Ti)$"
         }
       }
     },
@@ -433,74 +584,25 @@
           "type": "string",
           "enum": [
             "ClusterIP",
-            "LoadBalancer",
-            "NodePort"
+            "NodePort",
+            "LoadBalancer"
           ]
         },
         "port": {
           "type": "integer",
           "minimum": 1,
           "maximum": 65535
-        }
-      }
-    },
-    "autoscaling": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
         },
-        "minReplicas": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "maxReplicas": {
+        "adminPort": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 200
-        },
-        "targetCPUUtilizationPercentage": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-        },
-        "targetMemoryUtilizationPercentage": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
+          "maximum": 65535
         }
-      }
-    },
-    "podDisruptionBudget": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "minAvailable": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 0
-            },
-            {
-              "type": "string",
-              "pattern": "^[0-9]+%$"
-            }
-          ]
-        }
-      }
-    },
-    "topologySpread": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        }
-      }
+      },
+      "required": [
+        "port",
+        "adminPort"
+      ]
     },
     "networkPolicy": {
       "type": "object",
@@ -533,49 +635,20 @@
             }
           }
         },
-        "ingestCIDRs": {
+        "adminPeers": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "minItems": 1
+        },
+        "sinkCIDRs": {
           "type": "array",
           "items": {
             "type": "string",
             "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$|^[0-9a-fA-F:]+/[0-9]{1,3}$"
           },
           "minItems": 1
-        },
-        "metricsNamespaceSelector": {
-          "type": "object"
-        }
-      }
-    },
-    "metrics": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "port": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 65535
-        },
-        "serviceMonitor": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "interval": {
-              "type": "string",
-              "pattern": "^[0-9]+(s|m)$"
-            },
-            "labels": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            }
-          }
         }
       }
     }

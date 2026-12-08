@@ -7,7 +7,8 @@
     "image",
     "ingest",
     "resources",
-    "seccompProfile"
+    "seccompProfile",
+    "upload"
   ],
   "properties": {
     "global": {
@@ -70,6 +71,29 @@
     "fullnameOverride": {
       "type": "string"
     },
+    "upload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "platform",
+            "community",
+            "file",
+            "none"
+          ]
+        },
+        "batchMaxEvents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
     "ingest": {
       "type": "object",
       "additionalProperties": false,
@@ -98,56 +122,130 @@
             }
           }
         },
-        "enrollment": {
+        "clientCertificate": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "existingSecret": {
-              "type": "string",
-              "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-              "maxLength": 253
+            "enabled": {
+              "type": "boolean"
             },
-            "secretKey": {
+            "certFile": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+              "not": {
+                "pattern": "(^|/)\\.\\.(/|$)"
+              },
+              "description": "Path relative to stateHostPath, without '..'"
+            },
+            "keyFile": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+              "not": {
+                "pattern": "(^|/)\\.\\.(/|$)"
+              },
+              "description": "Path relative to stateHostPath, without '..'"
             }
           }
         }
-      },
-      "required": [
-        "endpoint"
-      ]
+      }
     },
     "capture": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "process": {
+        "fileReads": {
           "type": "boolean"
         },
-        "file": {
+        "redactArgv": {
           "type": "boolean"
         },
-        "network": {
-          "type": "boolean"
-        },
-        "excludeNamespaces": {
+        "extraExcludePathPrefixes": {
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-            "maxLength": 253
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "^/"
           },
+          "maxItems": 512,
+          "uniqueItems": true
+        },
+        "extraProtectedPaths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "^/"
+          },
+          "maxItems": 512,
           "uniqueItems": true
         }
       }
     },
-    "masking": {
+    "agents": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "enabled": {
+        "builtinRules": {
           "type": "boolean"
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_.-]{1,64}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "exe_names": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "maxItems": 256
+              },
+              "exe_paths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "maxItems": 256
+              },
+              "argv_contains": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "maxItems": 256
+              },
+              "cgroup_contains": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "maxItems": 256
+              }
+            }
+          }
         }
       }
     },
@@ -157,8 +255,46 @@
       "properties": {
         "maxSizeMiB": {
           "type": "integer",
-          "minimum": 16,
+          "minimum": 32,
           "maximum": 65536
+        }
+      }
+    },
+    "sdk": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "hostPath": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9._/-]+$",
+          "not": {
+            "enum": [
+              "/",
+              "/etc",
+              "/var",
+              "/var/lib",
+              "/run",
+              "/var/run",
+              "/root",
+              "/home",
+              "/proc",
+              "/sys",
+              "/tmp"
+            ]
+          }
+        },
+        "allowedUids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967294
+          },
+          "maxItems": 1024,
+          "uniqueItems": true
         }
       }
     },
@@ -181,15 +317,6 @@
     },
     "hostPID": {
       "type": "boolean"
-    },
-    "kubernetesEnrichment": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        }
-      }
     },
     "logLevel": {
       "type": "string",
@@ -498,27 +625,6 @@
             "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$|^[0-9a-fA-F:]+/[0-9]{1,3}$"
           },
           "minItems": 1
-        },
-        "kubeAPI": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "cidrs": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$|^[0-9a-fA-F:]+/[0-9]{1,3}$"
-              }
-            },
-            "ports": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 65535
-              }
-            }
-          }
         },
         "metricsNamespaceSelector": {
           "type": "object"

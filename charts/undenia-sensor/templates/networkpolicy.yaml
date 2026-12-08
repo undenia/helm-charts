@@ -21,7 +21,9 @@ spec:
         - protocol: TCP
           port: {{ .Values.metrics.port }}
     {{- end }}
+  # file and none modes: no egress at all.
   egress:
+    {{- if include "undenia-sensor.remote" . }}
     - ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
@@ -33,16 +35,5 @@ spec:
       ports:
         - protocol: TCP
           port: {{ include "undenia-sensor.ingestPort" . }}
-    {{- if .Values.kubernetesEnrichment.enabled }}
-    - to:
-        {{- range .Values.networkPolicy.kubeAPI.cidrs }}
-        - ipBlock:
-            cidr: {{ . }}
-        {{- end }}
-      ports:
-        {{- range .Values.networkPolicy.kubeAPI.ports }}
-        - protocol: TCP
-          port: {{ . }}
-        {{- end }}
     {{- end }}
 {{- end }}

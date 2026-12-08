@@ -1,13 +1,21 @@
 The Undenia sensor runs on every Linux node selected by the DaemonSet
 {{ include "undenia-sensor.fullname" . }} in namespace {{ .Release.Namespace }}.
+{{- if include "undenia-sensor.remote" . }}
 
-Events are sent to {{ include "undenia-sensor.ingestEndpoint" . }} over mTLS (TLS 1.3).
-{{- if not .Values.ingest.enrollment.existingSecret }}
+Events are sent to https://{{ include "undenia-sensor.ingestEndpoint" . }} ({{ .Values.upload.mode }} mode).
+{{- if .Values.ingest.clientCertificate.enabled }}
+Each node must hold its own enrolled client certificate and key in
+  {{ .Values.stateHostPath }}/{{ .Values.ingest.clientCertificate.certFile }}
+  {{ .Values.stateHostPath }}/{{ .Values.ingest.clientCertificate.keyFile }}
+(see the chart README, "Enrolment"). The sensor does not start on a node
+until they exist.
+{{- end }}
+{{- else if eq .Values.upload.mode "file" }}
 
-WARNING: ingest.enrollment.existingSecret is empty. A sensor that has not
-enrolled yet cannot obtain its client certificate. Create the Secret with
-  kubectl -n {{ .Release.Namespace }} create secret generic undenia-enrollment --from-literal=token=<token>
-and set ingest.enrollment.existingSecret=undenia-enrollment.
+Events are written as JSON Lines under {{ .Values.stateHostPath }}/export on each node.
+{{- else }}
+
+Events stay in the encrypted local buffer on each node (upload.mode=none).
 {{- end }}
 
 Check the sensors:

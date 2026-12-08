@@ -1,18 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 image:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-ingest:
-  tls:
-    existingSecret: community-tls
-    clientCASecret: community-client-ca
-  enrollment:
-    existingSecret: community-enrollment
-dashboard:
-  auth:
-    existingSecret: community-dashboard
+logLevel: undenia_server=debug,info
+grpc:
+  clientAuth: optional
+tls:
+  mode: files
+  existingSecret: community-tls
+auth:
+  enrollmentTokenMinutes: 30
+rules:
+  configMapName: undenia-rules
+  context:
+    agent_log_paths: [/var/log/agents/]
+    environment: production
+alerts:
+  sensorSilenceMinutes: 5
+approvals:
+  timeoutMinutes: 30
 anchoring:
-  opentimestamps:
-    enabled: false
+  enabled: true
+  intervalMinutes: 120
 persistence:
   storageClass: csi-cinder-high-speed-gen2-luks
   size: 50Gi
@@ -26,9 +34,6 @@ ingress:
   className: traefik
   host: undenia.example.com
   tlsSecret: undenia-example-tls
-metrics:
-  serviceMonitor:
-    enabled: true
 networkPolicy:
   ingestPeers:
     - ipBlock:

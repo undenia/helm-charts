@@ -11,16 +11,11 @@ spec:
   selector:
     {{- include "undenia-community-server.selectorLabels" . | nindent 4 }}
   ports:
-    - name: http
-      port: {{ .Values.dashboard.port }}
-      targetPort: http
+    - name: https
+      port: {{ .Values.http.port }}
+      targetPort: https
       protocol: TCP
-    {{- if .Values.metrics.enabled }}
-    - name: metrics
-      port: {{ .Values.metrics.port }}
-      targetPort: metrics
-      protocol: TCP
-    {{- end }}
+{{- if .Values.grpc.enabled }}
 ---
 apiVersion: v1
 kind: Service
@@ -38,7 +33,8 @@ spec:
   selector:
     {{- include "undenia-community-server.selectorLabels" . | nindent 4 }}
   ports:
-    - name: ingest
-      port: {{ .Values.ingest.port }}
-      targetPort: ingest
+    - name: grpc
+      port: {{ .Values.grpc.port }}
+      targetPort: grpc
       protocol: TCP
+{{- end }}

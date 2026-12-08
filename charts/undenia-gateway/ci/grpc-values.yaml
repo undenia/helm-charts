@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+logLevel: undenia_gateway=debug,info
+providerCredentialsSecret: gateway-providers
+secrets:
+  existingSecret: gateway-keys
+  previousTokenKey: true
+upstreams:
+  - name: anthropic
+    kind: anthropic
+    base_url: https://api.anthropic.com
+    api_key: {env: ANTHROPIC_API_KEY}
+  - name: mistral
+    kind: openai
+    provider: mistral
+    base_url: https://api.mistral.ai
+    api_key: {env: MISTRAL_API_KEY}
+  - name: gemini
+    kind: generic
+    base_url: https://generativelanguage.googleapis.com
+    api_key: {env: GEMINI_API_KEY}
+    auth_header: x-goog-api-key
+auth:
+  maxTokenTtlSecs: 3600
+limits:
+  requests_per_minute: 120
+  max_concurrent_requests: 64
+mcp:
+  servers:
+    - name: github
+      url: https://api.githubcopilot.com/mcp/
+      bearer: {env: GITHUB_MCP_TOKEN}
+  policy:
+    version: 1
+    default: allow
+    servers:
+      github:
+        tools:
+          "delete_*": deny
+          merge_pull_request: require_approval
+  extraAllowedHosts: [gateway.agents.example.internal]
+approvals:
+  timeoutSecs: 600
+  webhookUrl: https://approvals.example.com/undenia
+recording:
+  storeBodies: true
+  redaction:
+    enabled: true
+    builtin: true
+    rules:
+      - name: employee-id
+        pattern: 'EMP-\d{6}'
+sink:
+  kind: grpc
+  endpoint: community.example.internal:7443
+  serverName: community.example.internal
+  caBundle:
+    configMapName: community-ca
+  clientCertSecret: gateway-ingest-client
+persistence:
+  storageClass: csi-cinder-high-speed-gen2-luks
+networkPolicy:
+  sinkCIDRs: [10.0.0.0/8]
+podLabels:
+  undenia.com/tenant: shared

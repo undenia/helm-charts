@@ -28,5 +28,5 @@ spec:
               service:
                 name: {{ include "undenia-community-server.fullname" . }}
                 port:
-                  name: http
+                  name: https
 {{- end }}

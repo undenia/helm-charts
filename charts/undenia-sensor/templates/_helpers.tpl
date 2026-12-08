@@ -48,7 +48,19 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{- define "undenia-sensor.ingestEndpoint" -}}
-{{- required "ingest.endpoint is required (host:port of the ingestion service)" .Values.ingest.endpoint }}
+{{- required "ingest.endpoint is required in platform and community modes (host:port of the ingestion service)" .Values.ingest.endpoint }}
+{{- end }}
+
+{{- /* True when events leave the node. */ -}}
+{{- define "undenia-sensor.remote" -}}
+{{- if or (eq .Values.upload.mode "platform") (eq .Values.upload.mode "community") }}true{{ end }}
+{{- end }}
+
+{{- define "undenia-sensor.caKey" -}}
+{{- if not .Values.ingest.caBundle.configMapName }}
+{{- fail "ingest.caBundle.configMapName is required in platform and community modes: the sensor verifies the ingestion server against this CA only" }}
+{{- end }}
+{{- .Values.ingest.caBundle.key }}
 {{- end }}
 
 {{- define "undenia-sensor.ingestPort" -}}
