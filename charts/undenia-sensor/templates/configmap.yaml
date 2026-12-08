@@ -31,7 +31,7 @@ data:
     {{- with .Values.ingest.serverName }}
     server_name = {{ . | toJson }}
     {{- end }}
-    ca_file = {{ printf "/etc/undenia/ca/%s" (include "undenia-sensor.caKey" .) | toJson }}
+    ca_file = {{ include "undenia-sensor.caFile" . | toJson }}
     {{- if .Values.ingest.clientCertificate.enabled }}
     cert_file = {{ printf "%s/%s" $state .Values.ingest.clientCertificate.certFile | toJson }}
     key_file = {{ printf "%s/%s" $state .Values.ingest.clientCertificate.keyFile | toJson }}

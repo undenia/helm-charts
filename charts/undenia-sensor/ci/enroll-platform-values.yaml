@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+ingest:
+  endpoint: ingest.undenia.com:443
+enrollment:
+  enabled: true
+  url: https://api.undenia.com
+  existingSecret: undenia-enroll-tokens

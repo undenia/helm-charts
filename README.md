@@ -18,7 +18,7 @@ Charts are published as signed OCI artifacts on GitHub Container Registry:
 
 ```bash
 helm install undenia-sensor oci://ghcr.io/undenia/charts/undenia-sensor \
-  --version 0.2.0 --namespace undenia-sensor --create-namespace \
+  --version 0.3.0 --namespace undenia-sensor --create-namespace \
   --set upload.mode=community \
   --set ingest.endpoint=undenia.example.lan:7443 \
   --set ingest.caBundle.configMapName=undenia-ingest-ca
@@ -33,7 +33,7 @@ Every chart is signed with [Sigstore Cosign](https://docs.sigstore.dev/) by the
 release workflow of this repository, without long-lived keys:
 
 ```bash
-cosign verify ghcr.io/undenia/charts/undenia-sensor:0.2.0 \
+cosign verify ghcr.io/undenia/charts/undenia-sensor:0.3.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/undenia/helm-charts/\.github/workflows/release\.yml@refs/tags/undenia-sensor-v'
 ```

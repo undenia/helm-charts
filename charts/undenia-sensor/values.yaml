@@ -39,9 +39,12 @@ ingest:
   # -- TLS server name to verify, if it differs from the endpoint host
   # (`[upload] server_name`)
   serverName: ""
-  # -- (required for platform and community) CA bundle that signs the
-  # ingestion server certificate. The sensor verifies the server against this
-  # CA only, never against system roots (`[upload] ca_file`).
+  # -- (required for platform and community, unless enrollment.enabled) CA
+  # bundle that signs the ingestion server certificate. The sensor verifies
+  # the server against this CA only, never against system roots
+  # (`[upload] ca_file`). With platform enrollment and no ConfigMap, the CA
+  # returned at enrolment (stateHostPath/tls/ca.crt) is used; a community
+  # server always needs this ConfigMap.
   caBundle:
     configMapName: ""
     key: ca.crt
@@ -56,6 +59,39 @@ ingest:
     # -- Client private key (PEM, mode 0600, owned by root), relative to
     # stateHostPath (`[upload] key_file`)
     keyFile: tls/client.key
+
+enrollment:
+  # -- Run an init container that enrols each node's sensor with a
+  # single-use token (`undenia-sensor enroll --if-needed`) and stores the
+  # client key and certificate in stateHostPath/tls, where ingest.clientCertificate
+  # points by default. Skipped on nodes that are already enrolled.
+  enabled: false
+  # -- (required when enabled) Enrolment service, https:// only: the platform
+  # API (https://api.undenia.com) or your community server (https://host:8443)
+  url: ""
+  # -- Request format: `platform` or `community`
+  api: platform
+  # -- (required when enabled) Existing Secret holding the single-use tokens
+  existingSecret: ""
+  # -- One token per node, under a key named after the node (a token enrols
+  # one sensor, and each node runs its own). When false, every node reads
+  # `secretKey`: only suitable for a single node.
+  tokenPerNode: true
+  # -- Key of the token when tokenPerNode is false
+  secretKey: token
+  # -- CA bundle (ConfigMap) that verifies the enrolment service; system roots
+  # of the image when empty. Needed for a community server with a private CA.
+  caBundle:
+    configMapName: ""
+    key: ca.crt
+  # -- Resources of the init container
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 64Mi
 
 capture:
   # -- Record read-only file opens (`[capture] file_reads`); writes, deletes
@@ -208,6 +244,8 @@ networkPolicy:
   enabled: true
   # -- CIDRs allowed to reach the ingestion endpoint
   ingestCIDRs: [0.0.0.0/0]
+  # -- CIDRs allowed to reach the enrolment service (with enrollment.enabled)
+  enrollCIDRs: [0.0.0.0/0]
   # -- Namespace selector allowed to scrape metrics
   metricsNamespaceSelector:
     matchLabels:

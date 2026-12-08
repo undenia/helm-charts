@@ -56,11 +56,34 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if or (eq .Values.upload.mode "platform") (eq .Values.upload.mode "community") }}true{{ end }}
 {{- end }}
 
-{{- define "undenia-sensor.caKey" -}}
-{{- if not .Values.ingest.caBundle.configMapName }}
-{{- fail "ingest.caBundle.configMapName is required in platform and community modes: the sensor verifies the ingestion server against this CA only" }}
+{{- /* CA file that verifies the ingestion server: the ConfigMap, else the
+CA returned at enrolment. */ -}}
+{{- define "undenia-sensor.caFile" -}}
+{{- if .Values.ingest.caBundle.configMapName }}
+{{- printf "/etc/undenia/ca/%s" .Values.ingest.caBundle.key }}
+{{- else if and .Values.enrollment.enabled (eq .Values.enrollment.api "platform") }}
+{{- "/var/lib/undenia/tls/ca.crt" }}
+{{- else }}
+{{- fail "ingest.caBundle.configMapName is required in platform and community modes (or enrollment.enabled with api platform, which stores the CA returned at enrolment): the sensor verifies the ingestion server against this CA only" }}
 {{- end }}
-{{- .Values.ingest.caBundle.key }}
+{{- end }}
+
+{{- /* Validated enrolment URL. */ -}}
+{{- define "undenia-sensor.enrollUrl" -}}
+{{- if not (include "undenia-sensor.remote" .) }}
+{{- fail "enrollment.enabled requires upload.mode platform or community" }}
+{{- end }}
+{{- $u := required "enrollment.url is required when enrollment.enabled" .Values.enrollment.url }}
+{{- if not (hasPrefix "https://" $u) }}
+{{- fail "enrollment.url must use https://" }}
+{{- end }}
+{{- $u }}
+{{- end }}
+
+{{- /* Port of the enrolment service, for the NetworkPolicy. */ -}}
+{{- define "undenia-sensor.enrollPort" -}}
+{{- $host := (urlParse (include "undenia-sensor.enrollUrl" .)).host }}
+{{- default "443" (regexFind ":[0-9]+$" $host | trimPrefix ":") }}
 {{- end }}
 
 {{- define "undenia-sensor.ingestPort" -}}

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+upload:
+  mode: community
+ingest:
+  endpoint: community.example.internal:7443
+  caBundle:
+    configMapName: community-ca
+enrollment:
+  enabled: true
+  url: https://community.example.internal:8443
+  api: community
+  existingSecret: undenia-enroll-tokens
+  caBundle:
+    configMapName: community-ca
+networkPolicy:
+  ingestCIDRs: [10.0.0.0/8]
+  enrollCIDRs: [10.0.0.0/8]

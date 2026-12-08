@@ -13,7 +13,7 @@ kubectl create namespace undenia-sensor
 kubectl -n undenia-sensor create configmap undenia-ingest-ca --from-file=ca.crt=ingest-ca.pem
 
 helm install undenia-sensor oci://ghcr.io/undenia/charts/undenia-sensor \
-  --version 0.2.0 --namespace undenia-sensor \
+  --version 0.3.0 --namespace undenia-sensor \
   --set upload.mode=community \
   --set ingest.endpoint=undenia.example.lan:7443 \
   --set ingest.caBundle.configMapName=undenia-ingest-ca
@@ -30,18 +30,61 @@ ConfigMap mounted at `/etc/undenia/sensor.toml`, and the node directory
 
 A client certificate identifies one sensor, and each node runs its own sensor
 (its own id and signing key in `stateHostPath`), so every node needs its own
-certificate. The sensor does not enrol by itself yet; per node:
+certificate, obtained with its own single-use enrolment token.
+
+### With the enrolment init container (recommended)
+
+Create one token per node (platform console, or **Settings → Enrol a sensor**
+on a community server) and store them in one Secret, **one key per node name**:
+
+```bash
+kubectl -n undenia-sensor create secret generic undenia-enroll-tokens \
+  --from-literal=node-a=und_enr_… --from-literal=node-b=und_enr_…
+```
+
+```bash
+helm install undenia-sensor oci://ghcr.io/undenia/charts/undenia-sensor \
+  --namespace undenia-sensor \
+  --set upload.mode=platform --set ingest.endpoint=ingest.undenia.com:443 \
+  --set enrollment.enabled=true --set enrollment.url=https://api.undenia.com \
+  --set enrollment.existingSecret=undenia-enroll-tokens
+```
+
+On each node, before the sensor starts, the `enroll` init container runs
+`undenia-sensor enroll --if-needed`:
+
+- it creates the sensor id and signing key if needed, generates the TLS key
+  and certificate request on the node, signs the proof of possession with the
+  signing key and sends them with the node's token (read from the Secret
+  file `/etc/undenia/enroll/<node name>`, never from the command line or the
+  environment);
+- it writes `client.key` (0600), `client.crt` and, for the platform, `ca.crt`
+  in `stateHostPath/tls` (0700), the paths `ingest.clientCertificate` uses;
+- on later starts, or on a node already enrolled, it exits at once without
+  using the token (`--if-needed`). Tokens are single use: you can delete the
+  Secret once every node is enrolled.
+
+A node without a token in the Secret stays in `Init` until you add one. With
+`enrollment.tokenPerNode=false` every node reads the same `secretKey`: only for
+a single-node cluster. The init container runs as uid 0 (to write the
+root-owned state directory) with **no** capability, a read-only root file
+system and egress only to `enrollment.url` (`networkPolicy.enrollCIDRs`).
+
+For the platform, the CA returned at enrolment is pinned for ingestion unless
+`ingest.caBundle` is set. A **community server** (`enrollment.api=community`,
+`enrollment.url=https://<server>:8443`) returns the CA of client certificates,
+not its server CA: set both `ingest.caBundle` and `enrollment.caBundle` to a
+ConfigMap with the server's CA.
+
+### By hand
 
 1. Install the chart with `upload.mode=none` (or `file`). The sensor creates
    its id and keys and starts recording into its encrypted local buffer.
-2. Print the node's sensor id and public key:
-   `kubectl -n undenia-sensor exec <pod> -- undenia-sensor --config /etc/undenia/sensor.toml init`
-3. Enrol them with a single-use token (`POST /v1/enroll` on the community
-   server, or the platform console), with a certificate request for a key
-   generated on the node, and store the certificate and key on the node as
-   `stateHostPath/tls/client.crt` and `stateHostPath/tls/client.key`
-   (mode 0600, owned by root).
-4. Switch to `upload.mode=community` or `platform`. The sensor uploads what it
+2. On the node, with the token in a root-only file:
+   `undenia-sensor --config <sensor.toml with state_dir = stateHostPath> enroll --url https://api.undenia.com --token-file /root/token`
+   (or store a certificate obtained otherwise as `stateHostPath/tls/client.crt`
+   and `client.key`, mode 0600, owned by root).
+3. Switch to `upload.mode=community` or `platform`. The sensor uploads what it
    buffered, then streams new events.
 
 In `community` and `platform` mode, a sensor whose certificate files are
@@ -110,9 +153,14 @@ this image and these six capabilities.
 | `upload.batchMaxEvents` | `500` | `[upload] batch_max_events` | Events per batch (1 to 10000) |
 | `ingest.endpoint` | `""` | `[upload] endpoint` | `host:port`, required in `platform` and `community` modes |
 | `ingest.serverName` | `""` | `[upload] server_name` | TLS server name, if different from the host |
-| `ingest.caBundle.configMapName` / `.key` | `""` / `ca.crt` | `[upload] ca_file` | CA of the ingestion server, required in `platform` and `community` modes |
+| `ingest.caBundle.configMapName` / `.key` | `""` / `ca.crt` | `[upload] ca_file` | CA of the ingestion server, required in `platform` and `community` modes (platform enrolment can supply it) |
 | `ingest.clientCertificate.enabled` | `true` | | Mutual TLS (required by `platform`) |
 | `ingest.clientCertificate.certFile` / `.keyFile` | `tls/client.crt` / `tls/client.key` | `[upload] cert_file` / `key_file` | Per-node files, relative to `stateHostPath` |
+| `enrollment.enabled` | `false` | | Enrolment init container (`undenia-sensor enroll --if-needed`) |
+| `enrollment.url` / `.api` | `""` / `platform` | | Enrolment service (https://) and request format (`platform`, `community`) |
+| `enrollment.existingSecret` / `.tokenPerNode` / `.secretKey` | `""` / `true` / `token` | | Secret with one single-use token per node name (or one key for a single node) |
+| `enrollment.caBundle.configMapName` / `.key` | `""` / `ca.crt` | | CA of the enrolment service; image roots when empty |
+| `enrollment.resources` | 10m/32Mi – 200m/64Mi | | Init container resources |
 | `capture.fileReads` | `true` | `[capture] file_reads` | Record read-only opens |
 | `capture.redactArgv` | `true` | `[capture] redact_argv` | Mask secrets in command lines |
 | `capture.extraExcludePathPrefixes` | `[]` | `[capture] exclude_path_prefixes` | Added to the sensor defaults |
@@ -139,9 +187,17 @@ this image and these six capabilities.
 | `metrics.serviceMonitor.*` | disabled | | ServiceMonitor (Prometheus Operator) |
 | `networkPolicy.enabled` | `true` | | Egress only to DNS and ingestion (none in `file` and `none` modes) |
 | `networkPolicy.ingestCIDRs` | `[0.0.0.0/0]` | | Restrict to your ingestion addresses when known |
+| `networkPolicy.enrollCIDRs` | `[0.0.0.0/0]` | | Addresses of the enrolment service |
 | `image.registry` / `.repository` / `.tag` / `.digest` | `ghcr.io` / `undenia/sensor` / appVersion / `""` | | Prefer a digest in production |
 
 All values are validated by `values.schema.json`; unknown keys are rejected.
+
+### Changes in 0.3.0
+
+Optional enrolment init container (`enrollment.*`, `networkPolicy.enrollCIDRs`);
+it needs a sensor image that has the `enroll` command (undenia after the
+`feat/sensor-enroll` change). With platform enrolment, `ingest.caBundle` may
+be left empty: the CA returned at enrolment is used.
 
 ### Changes in 0.2.0
 
