@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+ingest:
+  tls:
+    existingSecret: community-tls
+    clientCASecret: community-client-ca
+dashboard:
+  auth:
+    existingSecret: community-dashboard

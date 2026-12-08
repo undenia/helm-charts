@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Offline chart tests, run in CI and locally:
+#   - helm lint --strict with every ci/*.yaml values file;
+#   - helm template + kubeconform (strict, Kubernetes API schemas and CRD catalog);
+#   - security posture of rendered workloads (scripts/check-security.py);
+#   - values.schema.json rejects invalid values (negative cases below).
+# Requirements: helm, kubeconform, python3 with PyYAML.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+k8s_versions="${K8S_VERSIONS:-1.30.0 1.34.0}"
+api=(--api-versions monitoring.coreos.com/v1 --api-versions cert-manager.io/v1)
+fail=0
+
+for chart in "${root}"/charts/*/; do
+  name="$(basename "${chart}")"
+  for values in "${chart}"ci/*.yaml; do
+    echo "==> ${name} with $(basename "${values}")"
+    helm lint --strict "${chart}" -f "${values}" >/dev/null
+    rendered="$(helm template test "${chart}" -n test -f "${values}" "${api[@]}")"
+    for v in ${k8s_versions}; do
+      kubeconform -strict -summary -kubernetes-version "${v}" \
+        -schema-location default \
+        -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+        - <<<"${rendered}"
+    done
+    python3 "${root}/scripts/check-security.py" "${name}" <<<"${rendered}" || fail=1
+  done
+done
+
+# Values that must be rejected by values.schema.json or by the templates.
+expect_failure() {
+  local chart="$1"; shift
+  if helm template test "${root}/charts/${chart}" -f "${root}/charts/${chart}/ci/default-values.yaml" "$@" >/dev/null 2>&1; then
+    echo "::error::${chart}: accepted invalid values: $*"
+    fail=1
+  else
+    echo "${chart}: rejected as expected: $*"
+  fi
+}
+expect_failure undenia-sensor --set ingest.endpoint=
+expect_failure undenia-sensor --set ingest.endpoint=no-port
+expect_failure undenia-sensor --set seccompProfile.type=Unconfined
+expect_failure undenia-sensor --set stateHostPath=/
+expect_failure undenia-sensor --set stateHostPath=/etc
+expect_failure undenia-sensor --set image.digest=latest
+expect_failure undenia-sensor --set resources=null
+expect_failure undenia-sensor --set unknownKey=1
+expect_failure undenia-gateway --set podSecurityContext.runAsNonRoot=false
+expect_failure undenia-gateway --set signing.existingSecret=
+expect_failure undenia-gateway --set ingest.clientCertSecret=
+expect_failure undenia-gateway --set tls.existingSecret=
+expect_failure undenia-gateway --set agentAuth.jwksUrl=http://insecure.example
+expect_failure undenia-gateway --set providers={}
+expect_failure undenia-community-server --set ingest.tls.clientCASecret=
+expect_failure undenia-community-server --set dashboard.auth.existingSecret=
+expect_failure undenia-community-server --set ingress.enabled=true --set ingress.host=x.example
+expect_failure undenia-community-server --set anchoring.opentimestamps.calendars={http://insecure.example}
+
+exit "${fail}"

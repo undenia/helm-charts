@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: Apache-2.0
+# Default values for undenia-gateway. Every key is documented in README.md and
+# validated by values.schema.json.
+
+# -- Number of replicas when autoscaling is disabled
+replicaCount: 2
+
+image:
+  # -- Image registry
+  registry: ghcr.io
+  # -- Image repository
+  repository: undenia/gateway
+  # -- Image tag (defaults to the chart appVersion)
+  tag: ""
+  # -- Image digest (sha256:...). When set, it takes precedence over the tag.
+  digest: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# -- Image pull secrets
+imagePullSecrets: []
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full release name
+fullnameOverride: ""
+
+# -- Model providers the gateway may forward to. Requests for any other provider
+# are refused.
+providers: [openai, anthropic, mistral]
+
+# -- Name of an existing Secret with the real provider API keys, exposed to the
+# gateway as environment variables (for example OPENAI_API_KEY,
+# ANTHROPIC_API_KEY, MISTRAL_API_KEY). Agents never see these keys: they only
+# hold a short-lived gateway token.
+providerCredentialsSecret: ""
+
+mcp:
+  # -- Proxy MCP tool calls in addition to model APIs
+  enabled: true
+
+agentAuth:
+  # -- JWKS URL used to verify the short-lived tokens presented by agents.
+  # Empty: tokens are verified against the signing key in agentAuth.existingSecret.
+  jwksUrl: ""
+  # -- Existing Secret holding the public key (key: public.pem) that verifies
+  # agent tokens, when jwksUrl is empty
+  existingSecret: ""
+  # -- Maximum accepted token lifetime
+  maxTokenTTL: 1h
+
+signing:
+  # -- (required) Existing Secret holding the gateway Ed25519 signing key
+  # (key: signing.key). Use a hardware-backed key where available.
+  existingSecret: ""
+  # -- Key in that Secret
+  secretKey: signing.key
+
+ingest:
+  # -- (required) Ingestion endpoint as host:port
+  endpoint: ""
+  # -- TLS server name to verify, if it differs from the endpoint host
+  serverName: ""
+  # -- Existing Secret of type kubernetes.io/tls with the gateway mTLS client
+  # certificate for ingestion (tls.crt, tls.key)
+  clientCertSecret: ""
+  # -- Extra CA bundle (ConfigMap) to verify the ingestion server
+  caBundle:
+    configMapName: ""
+    key: ca.crt
+
+tls:
+  # -- Serve agents over TLS. Strongly recommended, even inside the cluster.
+  enabled: true
+  # -- Existing Secret of type kubernetes.io/tls with the serving certificate
+  existingSecret: ""
+  certManager:
+    # -- Request the serving certificate from cert-manager
+    enabled: false
+    # -- Issuer reference
+    issuerRef:
+      name: ""
+      kind: ClusterIssuer
+    # -- Extra DNS names (the in-cluster service names are always included)
+    dnsNames: []
+
+# -- Log level: error, warn, info, debug
+logLevel: info
+
+service:
+  # -- Service type. The gateway is meant for in-cluster agents: keep ClusterIP.
+  type: ClusterIP
+  # -- Port agents connect to
+  port: 8443
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+autoscaling:
+  # -- Enable the HorizontalPodAutoscaler
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  # -- Target average CPU utilization (percent of requests)
+  targetCPUUtilizationPercentage: 70
+  # -- Target average memory utilization (percent of requests)
+  targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudget:
+  # -- Create a PodDisruptionBudget
+  enabled: true
+  minAvailable: 1
+
+# -- Spread replicas across zones and nodes
+topologySpread:
+  enabled: true
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+networkPolicy:
+  # -- Create a NetworkPolicy (ingress from agents only; egress to DNS, model
+  # providers and ingestion only)
+  enabled: true
+  # -- Peers allowed to call the gateway. Default: any pod labelled
+  # undenia.com/agent=true, in any namespace.
+  agentPeers:
+    - namespaceSelector: {}
+      podSelector:
+        matchLabels:
+          undenia.com/agent: "true"
+  # -- CIDRs the gateway may reach on 443 (model providers). Private ranges are
+  # excluded by default to prevent the gateway being used to reach internal services.
+  providerEgress:
+    cidr: 0.0.0.0/0
+    except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+  # -- CIDRs of the ingestion endpoint
+  ingestCIDRs: [0.0.0.0/0]
+  # -- Namespace selector allowed to scrape metrics
+  metricsNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: monitoring
+
+metrics:
+  # -- Expose Prometheus metrics
+  enabled: true
+  # -- Metrics port (plain HTTP, restricted by the NetworkPolicy)
+  port: 9464
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
+# -- Node selector
+nodeSelector: {}
+# -- Tolerations
+tolerations: []
+# -- Affinity rules
+affinity: {}
+# -- Extra pod annotations
+podAnnotations: {}
+# -- Extra pod labels (for example undenia.com/tenant)
+podLabels: {}
+# -- Extra environment variables
+extraEnv: []

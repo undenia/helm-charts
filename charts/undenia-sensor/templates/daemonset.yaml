@@ -1,0 +1,180 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "undenia-sensor.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "undenia-sensor.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "undenia-sensor.selectorLabels" . | nindent 6 }}
+  updateStrategy:
+    {{- toYaml .Values.updateStrategy | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "undenia-sensor.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "undenia-sensor.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.kubernetesEnrichment.enabled }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (include "undenia-sensor.priorityClassName" .) }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      # hostPID: map every event to the real host process and its container.
+      # No hostNetwork, no hostIPC.
+      hostPID: {{ .Values.hostPID }}
+      hostNetwork: false
+      hostIPC: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        seccompProfile:
+          {{- toYaml .Values.seccompProfile | nindent 10 }}
+        appArmorProfile:
+          {{- toYaml .Values.appArmorProfile | nindent 10 }}
+      containers:
+        - name: sensor
+          image: {{ include "undenia-sensor.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["run", "--config", "/etc/undenia-sensor/sensor.yaml"]
+          securityContext:
+            {{- if .Values.compatibility.privileged }}
+            # Compatibility mode for kernels without CAP_BPF (< 5.8).
+            privileged: true
+            {{- else }}
+            privileged: false
+            {{- end }}
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            # Kubernetes only makes added capabilities effective for uid 0
+            # (no ambient capabilities), so the sensor runs as root with every
+            # capability dropped except the three eBPF needs.
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+            capabilities:
+              drop: [ALL]
+              {{- if not .Values.compatibility.privileged }}
+              add:
+                - BPF          # load eBPF programs and maps
+                - PERFMON      # attach to tracepoints and perf events
+                - SYS_RESOURCE # raise RLIMIT_MEMLOCK on kernels < 5.11
+              {{- end }}
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.metrics.enabled }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+          {{- end }}
+          livenessProbe:
+            exec:
+              command: {{ toJson .Values.probes.command }}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command: {{ toJson .Values.probes.command }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/undenia-sensor/sensor.yaml
+              subPath: sensor.yaml
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/undenia-sensor
+            - name: tracefs
+              mountPath: /sys/kernel/tracing
+              readOnly: true
+            - name: btf
+              mountPath: /sys/kernel/btf
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.ingest.enrollment.existingSecret }}
+            - name: enrollment
+              mountPath: /etc/undenia-sensor/enrollment
+              readOnly: true
+            {{- end }}
+            {{- if .Values.ingest.caBundle.configMapName }}
+            - name: ca
+              mountPath: /etc/undenia-sensor/ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "undenia-sensor.fullname" . }}
+        - name: state
+          hostPath:
+            path: {{ .Values.stateHostPath }}
+            type: DirectoryOrCreate
+        - name: tracefs
+          hostPath:
+            path: /sys/kernel/tracing
+            type: Directory
+        - name: btf
+          hostPath:
+            path: /sys/kernel/btf
+            type: Directory
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        {{- if .Values.ingest.enrollment.existingSecret }}
+        - name: enrollment
+          secret:
+            secretName: {{ .Values.ingest.enrollment.existingSecret }}
+            defaultMode: 0400
+            items:
+              - key: {{ .Values.ingest.enrollment.secretKey }}
+                path: token
+        {{- end }}
+        {{- if .Values.ingest.caBundle.configMapName }}
+        - name: ca
+          configMap:
+            name: {{ .Values.ingest.caBundle.configMapName }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

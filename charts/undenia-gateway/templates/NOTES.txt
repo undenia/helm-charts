@@ -1,0 +1,9 @@
+The Undenia gateway is reachable inside the cluster at:
+  {{ ternary "https" "http" .Values.tls.enabled }}://{{ include "undenia-gateway.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+
+Point your agents' model API base URL to this address and give them a
+short-lived gateway token, never a provider key. Only pods allowed by
+networkPolicy.agentPeers (default: label undenia.com/agent=true) can connect.
+
+Run the chart tests:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

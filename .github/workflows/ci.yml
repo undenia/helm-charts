@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# Chart checks on every pull request and on main: chart-testing lint (version
+# bump, Chart.yaml schema, YAML lint), strict rendering with every ci/ values
+# file, kubeconform against Kubernetes 1.30 and 1.34 schemas, security posture
+# of rendered workloads, negative values.schema.json cases, SPDX headers.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  charts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - uses: helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510 # v2.9.0
+        with:
+          version: v3.15.0
+
+      - name: Install kubeconform
+        env:
+          KUBECONFORM_VERSION: v0.8.0
+          KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          set -euo pipefail
+          curl -fsSL -o kubeconform.tgz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tgz" | sha256sum -c --quiet
+          mkdir -p "${RUNNER_TEMP}/bin" && tar -xzf kubeconform.tgz -C "${RUNNER_TEMP}/bin" kubeconform
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
+
+      - name: SPDX headers
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git ls-files 'charts/*/templates/*' 'charts/*/values.yaml' 'charts/*/Chart.yaml' \
+            'charts/*/ci/*.yaml' 'scripts/*' '.github/workflows/*' 'ct.yaml' | grep -v 'NOTES.txt$')
+          missing="$(grep -L "SPDX-License-Identifier: Apache-2.0" "${files[@]}" || true)"
+          if [ -n "${missing}" ]; then echo "Missing SPDX header:"; echo "${missing}"; exit 1; fi
+
+      - name: chart-testing lint
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            ct lint --config ct.yaml --target-branch "${{ github.base_ref }}"
+          else
+            ct lint --config ct.yaml --all --check-version-increment=false
+          fi
+
+      - name: Render, validate and check security
+        run: scripts/test-charts.sh

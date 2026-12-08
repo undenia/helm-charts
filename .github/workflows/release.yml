@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+# Publishes one chart to oci://ghcr.io/undenia/charts and signs it with Cosign
+# (keyless, GitHub OIDC identity of this workflow).
+#
+# Trigger: a tag <chart>-v<version>, for example undenia-sensor-v0.1.0, whose
+# version must match Chart.yaml. The job runs in the protected "release"
+# environment: one approval and a 24-hour wait before anything signed is
+# published (governance rule, see README).
+name: release
+
+on:
+  push:
+    tags: ["undenia-*-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # keyless signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Resolve chart and version from the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          chart="${TAG%-v*}"
+          version="${TAG##*-v}"
+          [[ "${chart}" =~ ^undenia-[a-z-]+$ ]] || { echo "invalid chart name in tag"; exit 1; }
+          [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "invalid version in tag"; exit 1; }
+          test -f "charts/${chart}/Chart.yaml" || { echo "unknown chart ${chart}"; exit 1; }
+          declared="$(grep -E '^version:' "charts/${chart}/Chart.yaml" | awk '{print $2}')"
+          [ "${declared}" = "${version}" ] || { echo "tag version ${version} != Chart.yaml ${declared}"; exit 1; }
+          echo "chart=${chart}" >> "${GITHUB_OUTPUT}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install kubeconform
+        env:
+          KUBECONFORM_VERSION: v0.8.0
+          KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          set -euo pipefail
+          curl -fsSL -o kubeconform.tgz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tgz" | sha256sum -c --quiet
+          mkdir -p "${RUNNER_TEMP}/bin" && tar -xzf kubeconform.tgz -C "${RUNNER_TEMP}/bin" kubeconform
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
+
+      - name: Test before publishing
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet --user 'PyYAML==6.0.4'
+          scripts/test-charts.sh
+
+      - name: Package and push
+        id: push
+        env:
+          CHART: ${{ steps.tag.outputs.chart }}
+          VERSION: ${{ steps.tag.outputs.version }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          helm package "charts/${CHART}" --destination dist
+          printf '%s' "${REGISTRY_TOKEN}" | helm registry login ghcr.io --username "${REGISTRY_USER}" --password-stdin
+          out="$(helm push "dist/${CHART}-${VERSION}.tgz" oci://ghcr.io/undenia/charts 2>&1)"
+          echo "${out}"
+          digest="$(printf '%s\n' "${out}" | awk '/^Digest:/ {print $2}')"
+          [[ "${digest}" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "could not read the pushed digest"; exit 1; }
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+          sha256sum "dist/${CHART}-${VERSION}.tgz" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Sign (Cosign keyless)
+        env:
+          CHART: ${{ steps.tag.outputs.chart }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${REGISTRY_TOKEN}" | cosign login ghcr.io --username "${REGISTRY_USER}" --password-stdin
+          cosign sign --yes "ghcr.io/undenia/charts/${CHART}@${DIGEST}"
+          {
+            echo "### Published ${CHART} ${{ steps.tag.outputs.version }}"
+            echo "ghcr.io/undenia/charts/${CHART}@${DIGEST}"
+          } >> "${GITHUB_STEP_SUMMARY}"

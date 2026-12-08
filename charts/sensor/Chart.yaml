@@ -1,9 +1,0 @@
-apiVersion: v2
-name: sensor
-description: Undenia eBPF sensor for AI agents, deployed as a DaemonSet
-type: application
-version: 0.0.1
-appVersion: "0.0.0"
-home: https://undenia.com
-sources:
-  - https://github.com/undenia/undenia

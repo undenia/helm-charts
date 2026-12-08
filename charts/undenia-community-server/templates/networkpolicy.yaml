@@ -1,0 +1,52 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "undenia-community-server.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "undenia-community-server.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "undenia-community-server.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Ingestion: sensors authenticate with mTLS.
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.ingest.port }}
+      {{- with .Values.networkPolicy.ingestPeers }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    - from:
+        {{- toYaml .Values.networkPolicy.dashboardPeers | nindent 8 }}
+        # helm test pod
+        - podSelector:
+            matchLabels:
+              {{- include "undenia-community-server.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: test
+      ports:
+        - protocol: TCP
+          port: {{ .Values.dashboard.port }}
+    {{- if .Values.metrics.enabled }}
+    - from:
+        - namespaceSelector:
+            {{- toYaml .Values.networkPolicy.metricsNamespaceSelector | nindent 12 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.metrics.port }}
+    {{- end }}
+  egress:
+    - ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    {{- if .Values.anchoring.opentimestamps.enabled }}
+    # OpenTimestamps calendars (HTTPS only).
+    - ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+{{- end }}

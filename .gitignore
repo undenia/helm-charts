@@ -5,3 +5,8 @@
 *.key
 *.p12
 *.pfx
+
+# --- Build output ---
+dist/
+*.tgz
+__pycache__/

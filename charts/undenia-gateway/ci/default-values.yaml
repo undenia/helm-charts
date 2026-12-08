@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+providerCredentialsSecret: gateway-providers
+agentAuth:
+  existingSecret: gateway-agent-auth
+signing:
+  existingSecret: gateway-signing
+ingest:
+  endpoint: ingest.undenia.com:443
+  clientCertSecret: gateway-ingest-client
+tls:
+  existingSecret: gateway-tls
