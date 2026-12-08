@@ -10,16 +10,16 @@ upstreams:
   - name: anthropic
     kind: anthropic
     base_url: https://api.anthropic.com
-    api_key: { env: ANTHROPIC_API_KEY }
+    api_key: {env: ANTHROPIC_API_KEY}
   - name: mistral
     kind: openai
     provider: mistral
     base_url: https://api.mistral.ai
-    api_key: { env: MISTRAL_API_KEY }
+    api_key: {env: MISTRAL_API_KEY}
   - name: gemini
     kind: generic
     base_url: https://generativelanguage.googleapis.com
-    api_key: { env: GEMINI_API_KEY }
+    api_key: {env: GEMINI_API_KEY}
     auth_header: x-goog-api-key
 auth:
   maxTokenTtlSecs: 3600
@@ -30,7 +30,7 @@ mcp:
   servers:
     - name: github
       url: https://api.githubcopilot.com/mcp/
-      bearer: { env: GITHUB_MCP_TOKEN }
+      bearer: {env: GITHUB_MCP_TOKEN}
   policy:
     version: 1
     default: allow
