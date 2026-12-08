@@ -3,7 +3,11 @@ The Undenia sensor runs on every Linux node selected by the DaemonSet
 {{- if include "undenia-sensor.remote" . }}
 
 Events are sent to https://{{ include "undenia-sensor.ingestEndpoint" . }} ({{ .Values.upload.mode }} mode).
-{{- if .Values.ingest.clientCertificate.enabled }}
+{{- if .Values.enrollment.enabled }}
+Each node enrols at its first start with its own token from the Secret
+{{ .Values.enrollment.existingSecret }}{{ if .Values.enrollment.tokenPerNode }} (key: the node name){{ end }}. A node without a token
+stays in Init: add its token to the Secret.
+{{- else if .Values.ingest.clientCertificate.enabled }}
 Each node must hold its own enrolled client certificate and key in
   {{ .Values.stateHostPath }}/{{ .Values.ingest.clientCertificate.certFile }}
   {{ .Values.stateHostPath }}/{{ .Values.ingest.clientCertificate.keyFile }}

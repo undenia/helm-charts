@@ -47,6 +47,74 @@ spec:
           {{- toYaml .Values.seccompProfile | nindent 10 }}
         appArmorProfile:
           {{- toYaml .Values.appArmorProfile | nindent 10 }}
+      {{- if .Values.enrollment.enabled }}
+      # Optional enrolment: obtains this node's mutual TLS client
+      # certificate with a single-use token, once (--if-needed skips it when
+      # the node already holds a key and certificate in stateHostPath/tls).
+      initContainers:
+        - name: enroll
+          image: {{ include "undenia-sensor.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --config
+            - /etc/undenia/sensor.toml
+            - enroll
+            - --if-needed
+            - --url
+            - {{ include "undenia-sensor.enrollUrl" . | quote }}
+            - --api
+            - {{ .Values.enrollment.api | quote }}
+            - --os
+            - kubernetes
+            - --token-file
+            {{- if .Values.enrollment.tokenPerNode }}
+            # One single-use token per node, under the node name.
+            - /etc/undenia/enroll/$(NODE_NAME)
+            {{- else }}
+            - /etc/undenia/enroll/token
+            {{- end }}
+            {{- with .Values.enrollment.caBundle.configMapName }}
+            - --ca-file
+            - {{ printf "/etc/undenia/enroll-ca/%s" $.Values.enrollment.caBundle.key | quote }}
+            {{- end }}
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            # Root only to write the node's state directory (root-owned);
+            # no capability at all.
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: UNDENIA_LOG
+              value: {{ .Values.logLevel | quote }}
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          resources:
+            {{- toYaml .Values.enrollment.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/undenia/sensor.toml
+              subPath: sensor.toml
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/undenia
+            - name: enroll-token
+              mountPath: /etc/undenia/enroll
+              readOnly: true
+            {{- if .Values.enrollment.caBundle.configMapName }}
+            - name: enroll-ca
+              mountPath: /etc/undenia/enroll-ca
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+      {{- end }}
       containers:
         - name: sensor
           image: {{ include "undenia-sensor.image" . | quote }}
@@ -131,7 +199,7 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
-            {{- if include "undenia-sensor.remote" . }}
+            {{- if and (include "undenia-sensor.remote" .) .Values.ingest.caBundle.configMapName }}
             - name: ca
               mountPath: /etc/undenia/ca
               readOnly: true
@@ -161,12 +229,34 @@ spec:
             medium: Memory
             sizeLimit: 16Mi
         {{- if include "undenia-sensor.remote" . }}
+        {{- $_ := include "undenia-sensor.caFile" . }}
+        {{- end }}
+        {{- if and (include "undenia-sensor.remote" .) .Values.ingest.caBundle.configMapName }}
         - name: ca
           configMap:
             name: {{ .Values.ingest.caBundle.configMapName }}
             items:
-              - key: {{ include "undenia-sensor.caKey" . }}
+              - key: {{ .Values.ingest.caBundle.key }}
                 path: {{ .Values.ingest.caBundle.key }}
+        {{- end }}
+        {{- if .Values.enrollment.enabled }}
+        - name: enroll-token
+          secret:
+            secretName: {{ required "enrollment.existingSecret is required when enrollment.enabled" .Values.enrollment.existingSecret }}
+            defaultMode: 0400
+            {{- if not .Values.enrollment.tokenPerNode }}
+            items:
+              - key: {{ .Values.enrollment.secretKey }}
+                path: token
+            {{- end }}
+        {{- with .Values.enrollment.caBundle.configMapName }}
+        - name: enroll-ca
+          configMap:
+            name: {{ . }}
+            items:
+              - key: {{ $.Values.enrollment.caBundle.key }}
+                path: {{ $.Values.enrollment.caBundle.key }}
+        {{- end }}
         {{- end }}
         {{- if .Values.sdk.enabled }}
         - name: sdk

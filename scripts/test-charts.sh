@@ -50,6 +50,12 @@ expect_failure undenia-sensor --set sdk.enabled=true --set sdk.hostPath=/run
 expect_failure undenia-sensor --set capture.extraProtectedPaths={relative/path}
 expect_failure undenia-sensor --set 'agents.rules[0].name=no-id'
 expect_failure undenia-sensor --set ingest.enrollment.existingSecret=x
+expect_failure undenia-sensor --set enrollment.enabled=true --set enrollment.existingSecret=t
+expect_failure undenia-sensor --set enrollment.enabled=true --set enrollment.url=https://api.undenia.com
+expect_failure undenia-sensor --set enrollment.enabled=true --set enrollment.existingSecret=t --set enrollment.url=http://api.undenia.com
+expect_failure undenia-sensor --set enrollment.enabled=true --set enrollment.existingSecret=t --set enrollment.url=https://api.undenia.com --set upload.mode=file
+expect_failure undenia-sensor --set ingest.caBundle.configMapName= --set enrollment.enabled=true --set enrollment.existingSecret=t --set enrollment.url=https://h.example:8443 --set enrollment.api=community
+expect_failure undenia-sensor --set enrollment.api=other
 expect_failure undenia-sensor --set seccompProfile.type=Unconfined
 expect_failure undenia-sensor --set stateHostPath=/
 expect_failure undenia-sensor --set stateHostPath=/etc

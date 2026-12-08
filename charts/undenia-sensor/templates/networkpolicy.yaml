@@ -35,5 +35,16 @@ spec:
       ports:
         - protocol: TCP
           port: {{ include "undenia-sensor.ingestPort" . }}
+    {{- if .Values.enrollment.enabled }}
+    # Enrolment service (init container).
+    - to:
+        {{- range .Values.networkPolicy.enrollCIDRs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ include "undenia-sensor.enrollPort" . }}
+    {{- end }}
     {{- end }}
 {{- end }}
