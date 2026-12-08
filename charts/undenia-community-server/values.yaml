@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: Apache-2.0
+# Default values for undenia-community-server. Every key is documented in
+# README.md and validated by values.schema.json.
+#
+# The community server keeps its data in SQLite and local files: it runs as a
+# single replica with a persistent volume. For multi-tenancy, long retention and
+# compliance features, use the hosted Undenia platform.
+
+image:
+  # -- Image registry
+  registry: ghcr.io
+  # -- Image repository
+  repository: undenia/community-server
+  # -- Image tag (defaults to the chart appVersion)
+  tag: ""
+  # -- Image digest (sha256:...). When set, it takes precedence over the tag.
+  digest: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# -- Image pull secrets
+imagePullSecrets: []
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full release name
+fullnameOverride: ""
+
+# -- Log level: error, warn, info, debug
+logLevel: info
+
+ingest:
+  # -- Port of the gRPC ingestion endpoint (mTLS) used by sensors and gateways
+  port: 4433
+  tls:
+    # -- (required) Existing Secret of type kubernetes.io/tls with the server
+    # certificate presented to sensors
+    existingSecret: ""
+    # -- (required) Existing Secret with the CA (key: ca.crt) that issues sensor
+    # client certificates. Only sensors with a certificate from this CA can send.
+    clientCASecret: ""
+  enrollment:
+    # -- Existing Secret with the admin enrollment secret (key: token) used to
+    # issue enrollment tokens to new sensors
+    existingSecret: ""
+
+dashboard:
+  # -- Port of the web dashboard (HTTP, behind your ingress or port-forward)
+  port: 8080
+  auth:
+    # -- (required) Existing Secret with the dashboard administrator password
+    # hash (key: password-hash, argon2id)
+    existingSecret: ""
+
+anchoring:
+  opentimestamps:
+    # -- Anchor checkpoints with OpenTimestamps (free public calendars)
+    enabled: true
+    # -- Calendar servers
+    calendars:
+      - https://a.pool.opentimestamps.org
+      - https://b.pool.opentimestamps.org
+      - https://a.pool.eternitywall.com
+
+retention:
+  # -- Days to keep events. 0 keeps everything. Deleting old segments never
+  # breaks verification of the remaining ones (checkpoints are kept).
+  days: 365
+
+persistence:
+  # -- Store data on a PersistentVolumeClaim (strongly recommended)
+  enabled: true
+  # -- Use an existing claim
+  existingClaim: ""
+  # -- Storage class (empty: cluster default). Prefer an encrypted class.
+  storageClass: ""
+  # -- Volume size
+  size: 20Gi
+  # -- Access mode
+  accessMode: ReadWriteOnce
+
+service:
+  # -- Service type for the dashboard
+  type: ClusterIP
+  ingest:
+    # -- Service type for ingestion. Use LoadBalancer to receive events from
+    # sensors outside the cluster.
+    type: ClusterIP
+    # -- Annotations for the ingestion Service (for example a cloud load balancer size)
+    annotations: {}
+
+ingress:
+  # -- Expose the dashboard with an Ingress
+  enabled: false
+  # -- Ingress class name
+  className: ""
+  # -- Ingress annotations
+  annotations: {}
+  # -- Dashboard host name
+  host: ""
+  # -- TLS Secret for the dashboard host (required when enabled)
+  tlsSecret: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+networkPolicy:
+  # -- Create a NetworkPolicy
+  enabled: true
+  # -- Peers allowed to send events (empty list: anyone, since sensors
+  # authenticate with mTLS)
+  ingestPeers: []
+  # -- Peers allowed to open the dashboard (default: ingress controllers in
+  # namespaces labelled undenia.com/ingress=true)
+  dashboardPeers:
+    - namespaceSelector:
+        matchLabels:
+          undenia.com/ingress: "true"
+  # -- Namespace selector allowed to scrape metrics
+  metricsNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: monitoring
+
+metrics:
+  # -- Expose Prometheus metrics on a separate port
+  enabled: true
+  port: 9464
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
+# -- Node selector
+nodeSelector: {}
+# -- Tolerations
+tolerations: []
+# -- Affinity rules
+affinity: {}
+# -- Extra pod annotations
+podAnnotations: {}
+# -- Extra pod labels
+podLabels: {}
+# -- Extra environment variables
+extraEnv: []

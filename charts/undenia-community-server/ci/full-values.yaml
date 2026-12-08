@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+ingest:
+  tls:
+    existingSecret: community-tls
+    clientCASecret: community-client-ca
+  enrollment:
+    existingSecret: community-enrollment
+dashboard:
+  auth:
+    existingSecret: community-dashboard
+anchoring:
+  opentimestamps:
+    enabled: false
+persistence:
+  storageClass: csi-cinder-high-speed-gen2-luks
+  size: 50Gi
+service:
+  ingest:
+    type: LoadBalancer
+    annotations:
+      loadbalancer.ovhcloud.com/flavor: small
+ingress:
+  enabled: true
+  className: traefik
+  host: undenia.example.com
+  tlsSecret: undenia-example-tls
+metrics:
+  serviceMonitor:
+    enabled: true
+networkPolicy:
+  ingestPeers:
+    - ipBlock:
+        cidr: 10.0.0.0/8

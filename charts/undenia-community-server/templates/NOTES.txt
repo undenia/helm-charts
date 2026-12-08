@@ -1,0 +1,15 @@
+The Undenia community server is running in namespace {{ .Release.Namespace }}.
+
+Dashboard:
+{{- if .Values.ingress.enabled }}
+  https://{{ .Values.ingress.host }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "undenia-community-server.fullname" . }} {{ .Values.dashboard.port }}
+  then open http://127.0.0.1:{{ .Values.dashboard.port }}
+{{- end }}
+
+Sensors send events to the "{{ include "undenia-community-server.fullname" . }}-ingest" Service
+on port {{ .Values.ingest.port }} (gRPC, mTLS, TLS 1.3). Install the sensor chart with
+  --set ingest.endpoint=<address>:{{ .Values.ingest.port }}
+
+The data volume is kept on uninstall (helm.sh/resource-policy: keep): it holds evidence.

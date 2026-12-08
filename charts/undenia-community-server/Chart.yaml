@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: undenia-community-server
+description: Undenia community server, a self-hosted ingestion service and dashboard for individuals and small teams
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+home: https://undenia.com
+icon: https://undenia.com/icon.svg
+sources:
+  - https://github.com/undenia/undenia
+  - https://github.com/undenia/helm-charts
+keywords: [undenia, ai-agents, audit, evidence, self-hosted]
+maintainers:
+  - name: Undenia
+    email: contact@undenia.com
+    url: https://undenia.com
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/category: security
+  artifacthub.io/containsSecurityUpdates: "false"

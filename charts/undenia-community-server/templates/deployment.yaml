@@ -1,0 +1,162 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "undenia-community-server.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "undenia-community-server.labels" . | nindent 4 }}
+spec:
+  # SQLite: exactly one writer. Recreate avoids two pods on the same volume.
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "undenia-community-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "undenia-community-server.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "undenia-community-server.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: server
+          image: {{ include "undenia-community-server.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve", "--config", "/etc/undenia/server.yaml"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            privileged: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: ingest
+              containerPort: {{ .Values.ingest.port }}
+              protocol: TCP
+            - name: http
+              containerPort: {{ .Values.dashboard.port }}
+              protocol: TCP
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+            {{- end }}
+          {{- with .Values.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/undenia/server.yaml
+              subPath: server.yaml
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/undenia
+            - name: tls
+              mountPath: /etc/undenia/tls
+              readOnly: true
+            - name: client-ca
+              mountPath: /etc/undenia/client-ca
+              readOnly: true
+            - name: dashboard-auth
+              mountPath: /etc/undenia/dashboard
+              readOnly: true
+            {{- if .Values.ingest.enrollment.existingSecret }}
+            - name: enrollment
+              mountPath: /etc/undenia/enrollment
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "undenia-community-server.fullname" . }}
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (include "undenia-community-server.fullname" .) .Values.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tls
+          secret:
+            secretName: {{ required "ingest.tls.existingSecret is required" .Values.ingest.tls.existingSecret }}
+            defaultMode: 0400
+        - name: client-ca
+          secret:
+            secretName: {{ required "ingest.tls.clientCASecret is required" .Values.ingest.tls.clientCASecret }}
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: dashboard-auth
+          secret:
+            secretName: {{ required "dashboard.auth.existingSecret is required" .Values.dashboard.auth.existingSecret }}
+            defaultMode: 0400
+            items:
+              - key: password-hash
+                path: password-hash
+        {{- if .Values.ingest.enrollment.existingSecret }}
+        - name: enrollment
+          secret:
+            secretName: {{ .Values.ingest.enrollment.existingSecret }}
+            defaultMode: 0400
+            items:
+              - key: token
+                path: token
+        {{- end }}
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
