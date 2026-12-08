@@ -1,0 +1,13 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if .Values.priorityClass.create }}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "undenia-sensor.fullname" . }}
+  labels:
+    {{- include "undenia-sensor.labels" . | nindent 4 }}
+value: {{ .Values.priorityClass.value }}
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: Undenia sensor. A missing sensor means missing evidence.
+{{- end }}

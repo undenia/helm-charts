@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: Apache-2.0
+# Default values for undenia-sensor. Every key is documented in README.md and
+# validated by values.schema.json.
+
+image:
+  # -- Image registry
+  registry: ghcr.io
+  # -- Image repository
+  repository: undenia/sensor
+  # -- Image tag (defaults to the chart appVersion)
+  tag: ""
+  # -- Image digest (sha256:...). When set, it takes precedence over the tag.
+  digest: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# -- Image pull secrets
+imagePullSecrets: []
+
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full release name
+fullnameOverride: ""
+
+ingest:
+  # -- (required) Ingestion endpoint as host:port: the hosted platform
+  # (ingest.undenia.com:443) or your community server.
+  endpoint: ""
+  # -- TLS server name to verify, if it differs from the endpoint host
+  serverName: ""
+  # -- Extra CA bundle to verify the ingestion server (for a community server
+  # with a private CA). Empty uses the system roots shipped in the image.
+  caBundle:
+    configMapName: ""
+    key: ca.crt
+  enrollment:
+    # -- Name of an existing Secret holding the one-time enrollment token.
+    # The token is only used to obtain the sensor's mTLS client certificate;
+    # the private key is generated on the node and never leaves it.
+    existingSecret: ""
+    # -- Key of the token in that Secret
+    secretKey: token
+
+capture:
+  # -- Record process execution and exit
+  process: true
+  # -- Record file open, write, delete and rename
+  file: true
+  # -- Record outbound network connections
+  network: true
+  # -- Namespaces whose pods are never recorded
+  excludeNamespaces: [kube-system]
+
+masking:
+  # -- Mask secrets (tokens, keys, passwords) in captured command lines and paths
+  enabled: true
+
+buffer:
+  # -- Maximum size of the encrypted local buffer, in MiB. Events are kept there
+  # when the ingestion endpoint is unreachable; overflow is recorded as a
+  # sensor.gap event, never silently dropped.
+  maxSizeMiB: 1024
+
+# -- Host directory for the sensor state: encrypted buffer, sensor key and
+# client certificate. Kept across pod restarts so the hash chain continues.
+stateHostPath: /var/lib/undenia-sensor
+
+# -- Share the host PID namespace. Required to attribute every event to the
+# real host process and to the pod and container that started it.
+hostPID: true
+
+kubernetesEnrichment:
+  # -- Add pod, namespace, labels and service account to events (read-only
+  # access to pods and namespaces through a ClusterRole).
+  enabled: true
+
+# -- Log level: error, warn, info, debug
+logLevel: info
+
+# -- Seccomp profile of the sensor container. RuntimeDefault allows bpf() and
+# perf_event_open() with CAP_BPF and CAP_PERFMON on current container runtimes.
+seccompProfile:
+  type: RuntimeDefault
+
+# -- AppArmor profile of the sensor container (Kubernetes >= 1.30)
+appArmorProfile:
+  type: RuntimeDefault
+
+compatibility:
+  # -- Run the container as privileged. Only for kernels older than 5.8 or
+  # runtimes without CAP_BPF support. Not needed and not recommended otherwise;
+  # cluster admission policies may reject it.
+  privileged: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+priorityClass:
+  # -- Create a dedicated PriorityClass so the sensor is scheduled before, and
+  # evicted after, ordinary workloads.
+  create: true
+  # -- PriorityClass value when created
+  value: 1000000
+  # -- Use an existing PriorityClass instead (ignored when create is true)
+  name: ""
+
+# -- Termination grace period: the sensor signs a final checkpoint at shutdown
+terminationGracePeriodSeconds: 30
+
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+
+# -- Node selector (Linux nodes only by default)
+nodeSelector:
+  kubernetes.io/os: linux
+
+# -- Tolerations: run on every node, including tainted ones
+tolerations:
+  - operator: Exists
+
+# -- Affinity rules
+affinity: {}
+
+# -- Extra pod annotations
+podAnnotations: {}
+# -- Extra pod labels
+podLabels: {}
+
+# -- Extra environment variables for the sensor container
+extraEnv: []
+
+probes:
+  # -- Command run by the liveness and readiness probes. It exits 0 when the
+  # sensor is attached and its buffer is writable. The sensor opens no port.
+  command: [undenia-sensor, health]
+
+serviceAccount:
+  # -- Create a ServiceAccount
+  create: true
+  # -- ServiceAccount name (generated when empty)
+  name: ""
+  # -- ServiceAccount annotations
+  annotations: {}
+
+metrics:
+  # -- Expose Prometheus metrics on the pod IP. Disabled by default: the sensor
+  # then opens no listening port at all.
+  enabled: false
+  # -- Metrics port
+  port: 9464
+  serviceMonitor:
+    # -- Create a ServiceMonitor (requires the Prometheus Operator CRDs)
+    enabled: false
+    # -- Scrape interval
+    interval: 30s
+    # -- Extra labels for the ServiceMonitor
+    labels: {}
+
+networkPolicy:
+  # -- Create a NetworkPolicy: egress to DNS, the ingestion endpoint and the
+  # Kubernetes API only; ingress only to the metrics port, when enabled.
+  enabled: true
+  # -- CIDRs allowed to reach the ingestion endpoint
+  ingestCIDRs: [0.0.0.0/0]
+  # -- CIDRs and ports of the Kubernetes API server (for enrichment)
+  kubeAPI:
+    cidrs: [0.0.0.0/0]
+    ports: [443, 6443]
+  # -- Namespace selector allowed to scrape metrics
+  metricsNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: monitoring

@@ -1,0 +1,17 @@
+The Undenia sensor runs on every Linux node selected by the DaemonSet
+{{ include "undenia-sensor.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+Events are sent to {{ include "undenia-sensor.ingestEndpoint" . }} over mTLS (TLS 1.3).
+{{- if not .Values.ingest.enrollment.existingSecret }}
+
+WARNING: ingest.enrollment.existingSecret is empty. A sensor that has not
+enrolled yet cannot obtain its client certificate. Create the Secret with
+  kubectl -n {{ .Release.Namespace }} create secret generic undenia-enrollment --from-literal=token=<token>
+and set ingest.enrollment.existingSecret=undenia-enrollment.
+{{- end }}
+
+Check the sensors:
+  kubectl -n {{ .Release.Namespace }} rollout status daemonset/{{ include "undenia-sensor.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/name={{ include "undenia-sensor.name" . }} -o wide
+
+Alert if a sensor pod disappears: a node without a sensor records no evidence.
