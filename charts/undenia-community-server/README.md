@@ -60,7 +60,7 @@ are created through the setup token and stored in the database.
 | `auth.enrollmentTokenMinutes` | `60` | `[auth] enrollment_token_minutes` | Lifetime of enrolment tokens |
 | `auth.sessionIdleMinutes` | `30` | `[auth] session_idle_minutes` | Idle session timeout |
 | `auth.maxFailedLogins` | `10` | `[auth] max_failed_logins` | Per username and address, within 15 minutes |
-| `retention.days` | `365` | `[retention] days` | Days to keep events (`0` = forever) |
+| `retention.days` | `30` | `[retention] days` | Days to keep events (`0` = forever) |
 | `rules.configMapName` | `""` | `[rules] dir` | Detection rules, mounted at `/etc/undenia/rules` |
 | `rules.context` | `{}` | `[rules.context]` | Values visible to rules as `context.*` |
 | `alerts.sensorSilenceMinutes` | `10` | `[alerts] sensor_silence_minutes` | Silent-sensor alert (`0` disables) |

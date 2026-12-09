@@ -76,7 +76,7 @@ retention:
   # -- Days to keep events (`[retention] days`). 0 keeps everything. Events
   # are deleted only up to the last signed checkpoint before that date, so
   # what remains stays verifiable.
-  days: 365
+  days: 30
 
 rules:
   # -- Existing ConfigMap with detection rules (for example files of
