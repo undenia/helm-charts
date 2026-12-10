@@ -66,7 +66,7 @@ by its isolated release pipeline, and published with each release on
 | Platform | Package | Built with | Signature | Installs |
 | --- | --- | --- | --- | --- |
 | Windows 10 (2004+) and 11 (x64) | **MSI** | WiX | Authenticode through SignPath (see `CODE_SIGNING.md` in `undenia`) and Sigstore bundle | Sensor service, user mode only (ETW capture, no kernel driver); silent install with `msiexec /qn` for fleet tools (Intune, SCCM, GPO) |
-| macOS 13+ (Apple silicon, Intel) | **PKG** | `pkgbuild` / `productbuild` | Developer ID, notarized by Apple (`notarytool`) | System extension (Endpoint Security, NetworkExtension), core service, CLI; deployable by MDM with a configuration profile that pre-approves the extension |
+| macOS 13+ (Apple silicon, Intel) | **PKG** | `pkgbuild` / `productbuild` | Developer ID and Apple notarization (`notarytool`) once enabled in the release workflow, and Sigstore bundle | Sensor daemon (launchd), user-space capture without any system extension: best effort, every captured event is marked `completeness: best_effort`; deployable by MDM. The Endpoint Security extension is not shipped yet |
 | Debian, Ubuntu (amd64, arm64) | **DEB** | `nfpm` | Signed APT repository (`apt.undenia.com`) and Sigstore bundle | Sensor (systemd service, eBPF, kernel 5.8+), gateway, CLI |
 | RHEL, Rocky, Alma, Fedora, Amazon Linux (x86_64, aarch64) | **RPM** | `nfpm` | Signed package and YUM/DNF repository | Same as DEB |
 | Containers | OCI images | distroless | Cosign keyless + SLSA provenance + SBOM | `ghcr.io/undenia/{sensor,gateway,community-server}` |
