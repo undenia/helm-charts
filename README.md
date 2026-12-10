@@ -65,7 +65,7 @@ by its isolated release pipeline, and published with each release on
 
 | Platform | Package | Built with | Signature | Installs |
 | --- | --- | --- | --- | --- |
-| Windows 10/11, Server 2019+ (x64, arm64) | **MSI** | WiX | Authenticode (EV certificate); the minifilter driver is signed by Microsoft | Sensor service (ETW + minifilter driver), gateway, CLI; silent install with `msiexec /qn` for fleet tools (Intune, SCCM, GPO) |
+| Windows 10 (2004+) and 11 (x64) | **MSI** | WiX | Authenticode through SignPath (see `CODE_SIGNING.md` in `undenia`) and Sigstore bundle | Sensor service, user mode only (ETW capture, no kernel driver); silent install with `msiexec /qn` for fleet tools (Intune, SCCM, GPO) |
 | macOS 13+ (Apple silicon, Intel) | **PKG** | `pkgbuild` / `productbuild` | Developer ID, notarized by Apple (`notarytool`) | System extension (Endpoint Security, NetworkExtension), core service, CLI; deployable by MDM with a configuration profile that pre-approves the extension |
 | Debian, Ubuntu (amd64, arm64) | **DEB** | `nfpm` | Signed APT repository (`apt.undenia.com`) and Sigstore bundle | Sensor (systemd service, eBPF, kernel 5.8+), gateway, CLI |
 | RHEL, Rocky, Alma, Fedora, Amazon Linux (x86_64, aarch64) | **RPM** | `nfpm` | Signed package and YUM/DNF repository | Same as DEB |
