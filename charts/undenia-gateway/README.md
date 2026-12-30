@@ -18,7 +18,7 @@ kubectl -n undenia create secret generic gateway-providers \
   --from-literal=OPENAI_API_KEY=... --from-literal=ANTHROPIC_API_KEY=...
 
 helm install undenia-gateway oci://ghcr.io/undenia/charts/undenia-gateway \
-  --version 0.2.0 --namespace undenia \
+  --version 0.2.1 --namespace undenia \
   --set secrets.existingSecret=gateway-keys \
   --set providerCredentialsSecret=gateway-providers
 ```
@@ -95,6 +95,11 @@ endpoint yet.
 | `podSecurityContext` | non-root 65532, RuntimeDefault | | `runAsNonRoot` must stay `true` |
 | `networkPolicy.*` | enabled | | See Security |
 | `image.*` | `ghcr.io/undenia/gateway` | | Prefer a digest in production |
+
+### Changes in 0.2.1
+
+The default image is version 0.1.2. Images are published from 0.1.1: the
+earlier default, 0.1.0, does not exist.
 
 ### Changes in 0.2.0
 

@@ -13,7 +13,7 @@ kubectl create namespace undenia-sensor
 kubectl -n undenia-sensor create configmap undenia-ingest-ca --from-file=ca.crt=ingest-ca.pem
 
 helm install undenia-sensor oci://ghcr.io/undenia/charts/undenia-sensor \
-  --version 0.3.0 --namespace undenia-sensor \
+  --version 0.3.1 --namespace undenia-sensor \
   --set upload.mode=community \
   --set ingest.endpoint=undenia.example.lan:7443 \
   --set ingest.caBundle.configMapName=undenia-ingest-ca
@@ -191,6 +191,12 @@ this image and these six capabilities.
 | `image.registry` / `.repository` / `.tag` / `.digest` | `ghcr.io` / `undenia/sensor` / appVersion / `""` | | Prefer a digest in production |
 
 All values are validated by `values.schema.json`; unknown keys are rejected.
+
+### Changes in 0.3.1
+
+The default image is the sensor 0.1.2, the first version that starts on Linux
+kernels before 6.4 (Ubuntu 22.04, Debian 12). Images are published from 0.1.1:
+the earlier default, 0.1.0, does not exist.
 
 ### Changes in 0.3.0
 
