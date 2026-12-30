@@ -10,7 +10,7 @@ source flight recorder for AI agents.
 | [`undenia-community-server`](charts/undenia-community-server/) | The self-hosted ingestion service and dashboard |
 
 > Status: preview. The charts are tested (lint, schema, rendering, security
-> checks) but the application images are not released yet.
+> checks) and install version 0.1.2 of the images by default.
 
 ## Install
 
@@ -18,11 +18,15 @@ Charts are published as signed OCI artifacts on GitHub Container Registry:
 
 ```bash
 helm install undenia-sensor oci://ghcr.io/undenia/charts/undenia-sensor \
-  --version 0.3.0 --namespace undenia-sensor --create-namespace \
+  --version 0.3.1 --namespace undenia-sensor --create-namespace \
   --set upload.mode=community \
   --set ingest.endpoint=undenia.example.lan:7443 \
   --set ingest.caBundle.configMapName=undenia-ingest-ca
 ```
+
+Until the first charts are published there, or to install a chart from a copy
+of this repository, replace the `oci://` address with its directory
+(`./charts/undenia-sensor`) and drop `--version`.
 
 Each node's sensor needs its own enrolled client certificate: see
 [Enrolment](charts/undenia-sensor/README.md#enrolment).
@@ -33,7 +37,7 @@ Every chart is signed with [Sigstore Cosign](https://docs.sigstore.dev/) by the
 release workflow of this repository, without long-lived keys:
 
 ```bash
-cosign verify ghcr.io/undenia/charts/undenia-sensor:0.3.0 \
+cosign verify ghcr.io/undenia/charts/undenia-sensor:0.3.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/undenia/helm-charts/\.github/workflows/release\.yml@refs/tags/undenia-sensor-v'
 ```
