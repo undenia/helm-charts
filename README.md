@@ -24,8 +24,7 @@ helm install undenia-sensor oci://ghcr.io/undenia/charts/undenia-sensor \
   --set ingest.caBundle.configMapName=undenia-ingest-ca
 ```
 
-Until the first charts are published there, or to install a chart from a copy
-of this repository, replace the `oci://` address with its directory
+To install a chart from a copy of this repository instead, replace the `oci://` address with its directory
 (`./charts/undenia-sensor`) and drop `--version`.
 
 Each node's sensor needs its own enrolled client certificate: see
